@@ -3,7 +3,7 @@
         <PackageReference Include="SkyCD.SDK" Version="[$(SkyCdSdkVersion)]"/>
         <EmbeddedResource Include="Assets/icon.ico" LogicalName="SkyCD.Plugin.Icon.ico" />
         <EmbeddedResource Include="Translations\*.yaml" />
-        <None Include="../../README.md;../../LICENSE;../../LICENSE-SkyCD" Pack="true" PackagePath="/" />
+        <None Include="../../README.md;../../LICENSE" Pack="true" PackagePath="/" />
     </ItemGroup>
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -11,9 +11,9 @@
         <Nullable>enable</Nullable>
         <Company>SkyCD</Company>
         <Authors>SkyCD</Authors>
-        <Version>3.0.0</Version>
+        <Version>3.0.1</Version>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageLicenseExpression>MIT AND BSD-2-Clause</PackageLicenseExpression>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageProjectUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.NativeSkyCD</PackageProjectUrl>
         <RepositoryUrl>https://github.com/SkyCD/SkyCD.Plugin.FileFormat.NativeSkyCD</RepositoryUrl>
         <AssemblyTitle>Native SkyCD Format</AssemblyTitle>

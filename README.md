@@ -6,5 +6,4 @@ Version 2.0 stores entry properties as JSON. Install **Native SkyCD Format** fro
 The current project targets .NET 10 and uses the published SkyCD SDK. The original Visual Basic
 implementation remains available in the repository history and the historical releases.
 
-The repository retains its [MIT license](LICENSE). Imported SkyCD code and fixtures retain their
-[BSD-2-Clause notice](LICENSE-SkyCD). Both files ship in the NuGet package.
+NativeSkyCD is distributed under the [MIT license](LICENSE).

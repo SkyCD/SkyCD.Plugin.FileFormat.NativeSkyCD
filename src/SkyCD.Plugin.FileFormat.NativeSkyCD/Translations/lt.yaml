@@ -1,0 +1,17 @@
+message:
+  ascd_reader:
+    line_error: "Eilutė {0}: {1}"
+    duplicate_property: "Istorinio ASCD įrašo savybėse kartojasi raktas „{0}“."
+    unsupported_property: "Istorinio ASCD įrašo savybės „{0}“ negalima perteikti neprarandant duomenų."
+    invalid_historical_properties: "Nepavyko perskaityti istorinio ASCD įrašo savybių."
+    invalid_header: "Nėra tinkamos antraštės. Tikėtasi „# format: skycd-nf <version>“."
+    invalid_metadata: "Netinkami katalogo metaduomenys."
+    invalid_json: "Netinkamas JSON įrašas."
+    invalid_encoding: "ASCD faile yra netinkamas Unikodo koduotės tekstas."
+    unsupported_record: "Nepalaikomas įrašo eilutės formatas."
+    missing_values: "Trūksta VALUES sakinio."
+    multiple_values_statements: "Palaikomas tik vienas VALUES(...) sakinys."
+    wrong_value_count: "Tikėtasi 7 reikšmių, tačiau rasta {0}."
+    expected_quoted_value: "Tikėtasi reikšmės kabutėse."
+    unterminated_quoted_value: "Neužvertos reikšmės kabutės."
+    expected_comma: "Tarp reikšmių tikėtasi kablelio."

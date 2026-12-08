@@ -1,0 +1,17 @@
+message:
+  ascd_reader:
+    line_error: "Line {0}: {1}"
+    duplicate_property: "The historical ASCD properties contain a duplicate key '{0}'."
+    unsupported_property: "The historical ASCD property '{0}' cannot be represented without data loss."
+    invalid_historical_properties: "Could not read the historical ASCD record properties."
+    invalid_header: "Missing or invalid header. Expected '# format: skycd-nf <version>'."
+    invalid_metadata: "Invalid catalog metadata."
+    invalid_json: "Invalid JSON record."
+    invalid_encoding: "ASCD contains invalid text for its Unicode encoding."
+    unsupported_record: "Unsupported record line format."
+    missing_values: "Missing VALUES clause."
+    multiple_values_statements: "Only a single VALUES(...) statement is supported."
+    wrong_value_count: "Expected 7 values but found {0}."
+    expected_quoted_value: "Expected quoted value."
+    unterminated_quoted_value: "Unterminated quoted value."
+    expected_comma: "Expected comma delimiter between values."

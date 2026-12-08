@@ -1,0 +1,4 @@
+<Solution>
+    <Project Path="src/SkyCD.Plugin.FileFormat.NativeSkyCD/SkyCD.Plugin.FileFormat.NativeSkyCD.csproj"/>
+    <Project Path="tests/SkyCD.Plugin.FileFormat.NativeSkyCD.Tests/SkyCD.Plugin.FileFormat.NativeSkyCD.Tests.csproj"/>
+</Solution>

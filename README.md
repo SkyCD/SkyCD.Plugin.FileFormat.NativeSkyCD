@@ -1,13 +1,10 @@
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Latest Release](https://img.shields.io/github/v/release/SkyCD/SkyCD.NativeFormat.dll?include_prereleases)](https://github.com/SkyCD/SkyCD.NativeFormat.dll/releases)
+# Native SkyCD Format
 
-# SkyCD.NativeFormat.dll
+Open SkyCD Advanced Format (`.ascd`) 1.0 and 2.0 catalogs, and save in 2.0.
+Version 2.0 stores entry properties as JSON. Install **Native SkyCD Format** from SkyCD's plugin marketplace.
 
-SkyCD.NativeFormat.dll is a plugin for SkyCD that enables reading of the binary version of SkyCD file listing format. 
+The current project targets .NET 10 and uses the published SkyCD SDK. The original Visual Basic
+implementation remains available in the repository history and the historical releases.
 
-## Instalation
-
-It can be installed by copying the file to the Plug-Ins folder in the SkyCD installation directory.
-
-## License
-
-This plugin is released under the MIT License. For more information, please refer to the [LICENSE](LICENSE) file.
+The repository retains its [MIT license](LICENSE). Imported SkyCD code and fixtures retain their
+[BSD-2-Clause notice](LICENSE-SkyCD). Both files ship in the NuGet package.

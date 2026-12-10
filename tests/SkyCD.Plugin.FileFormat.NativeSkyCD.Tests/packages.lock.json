@@ -18,6 +18,12 @@
           "Microsoft.TestPlatform.TestHost": "18.11.0"
         }
       },
+      "SkyCD.SDK": {
+        "type": "Direct",
+        "requested": "[3.0.0-alpha.61, 3.0.0-alpha.61]",
+        "resolved": "3.0.0-alpha.61",
+        "contentHash": "7VcuySQOqGC2stH6n6DHhqHhQ0WeggWhbBvwjMf7YzFuCqNGmyyZ5Vrah38VMvpfVXxYO30aX44kykQylU23+w=="
+      },
       "xunit": {
         "type": "Direct",
         "requested": "[2.9.3, )",
@@ -58,11 +64,6 @@
         "dependencies": {
           "Microsoft.TestPlatform.ObjectModel": "18.11.0"
         }
-      },
-      "SkyCD.SDK": {
-        "type": "Transitive",
-        "resolved": "3.0.0-alpha.58",
-        "contentHash": "NrvIilKhlI/qiovVHNZC6hN0Ph1tLIraCLJ4shA9ixizhMvv9WF4/B++g1zKNqhSjJXzN3GC+XvE7NJFatSstg=="
       },
       "xunit.abstractions": {
         "type": "Transitive",

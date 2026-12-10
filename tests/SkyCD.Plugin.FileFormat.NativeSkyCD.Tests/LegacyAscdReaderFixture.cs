@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using SkyCD.SDK.Localization;
@@ -30,9 +29,6 @@ internal static class LegacyAscdReaderFixture
 
         public string Format(string key, params object[] arguments) =>
             string.Format(CultureInfo.InvariantCulture, Get(key), arguments);
-
-        public IReadOnlyDictionary<string, string> GetTranslations() =>
-            System.Collections.ObjectModel.ReadOnlyDictionary<string, string>.Empty;
 
         private static EmbeddedTranslationCatalog LoadCatalog()
         {

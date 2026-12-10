@@ -3,11 +3,11 @@ using SkyCD.SDK.Localization;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
-public sealed class NativeAscdTranslations : IPluginCapability, ITranslationRegistryConsumer
+public sealed class NativeAscdTranslations : IPluginCapability
 {
     private static readonly EmbeddedTranslationCatalog Catalogs =
         new(typeof(NativeAscdTranslations).Assembly, "SkyCD.Plugin.FileFormat.NativeSkyCD.Translations.");
 
-    public void InitializeTranslationRegistry(ITranslationRegistry registry) =>
+    public NativeAscdTranslations(ITranslationRegistry registry) =>
         registry.RegisterCatalog(Catalogs);
 }

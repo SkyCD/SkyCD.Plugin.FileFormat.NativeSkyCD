@@ -133,11 +133,19 @@ internal static class AscdJsonProperties
             throw new XmlException("Unsupported ASCD property XML.");
         }
 
+        var historical = (string?)root.Attribute(LegacyAscdPropertyValueCodec.HistoricalJsonObjectAttribute) == "1";
+        var saveNames = historical ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
+        var storedNames = historical ? new HashSet<string>(StringComparer.CurrentCultureIgnoreCase) : null;
         foreach (var property in root.Elements("property"))
         {
             if ((string?)property.Attribute("name") is { Length: > 0 } key &&
                 (string?)property.Attribute("value") is { } value)
             {
+                if (historical && (!saveNames!.Add(key) || !storedNames!.Add(key)))
+                {
+                    throw new UnsupportedHistoricalAscdPropertyException(key);
+                }
+
                 result[key] = JsonSerializer.SerializeToElement(LegacyAscdPropertyValueCodec.ReadProperty(property, value));
             }
         }

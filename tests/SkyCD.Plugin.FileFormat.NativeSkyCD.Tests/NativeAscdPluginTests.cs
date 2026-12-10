@@ -1,220 +1,89 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.Plugin.FileFormat.NativeSkyCD;
-using SkyCD.Plugin.FileFormat.NativeSkyCD.Models;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 
-public class NativeAscdPluginTests
+public partial class NativeAscdPluginTests
 {
     [Fact]
     public async Task ReadAsync_ParsesOwnedAscdFixture()
     {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Ascd", "catalog-sample.ascd");
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Ascd", "catalog-sample.ascd");
+        var records = await ReadRecordsAsync(path);
 
-        await using var source = File.OpenRead(fixturePath);
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source,
-            FileName = "catalog-sample.ascd"
-        });
-
-        Assert.True(result.Success, result.Error);
-        var rows = Assert.IsType<List<Dictionary<string, object?>>>(result.Payload);
-        Assert.Equal(2, rows.Count);
-        Assert.Contains(rows, row => Equals(row["id"]?.ToString(), "1") && Equals(row["type"]?.ToString(), "Folder"));
-        Assert.Contains(rows, row => Equals(row["id"]?.ToString(), "2") && Equals(row["size"]?.ToString(), "6"));
-    }
-
-    [Fact]
-    public async Task ReadAsync_ParsesLegacyFixtures()
-    {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var fixtures = new[] { "my-documents.ascd", "ftpz.ascd" };
-        var fixtureDir = Path.Combine(AppContext.BaseDirectory, "fixtures");
-        if (!Directory.Exists(fixtureDir) || fixtures.All(f => !File.Exists(Path.Combine(fixtureDir, f))))
-        {
-            return; // Skip if fixtures are not available (e.g., in CI without legacy folder)
-        }
-
-        foreach (var fixture in fixtures)
-        {
-            var fixturePath = Path.Combine(fixtureDir, fixture);
-            if (!File.Exists(fixturePath))
-                continue; // Skip missing fixtures
-            var bytes = await File.ReadAllBytesAsync(fixturePath);
-            await using var source = new MemoryStream(bytes);
-
-            var result = await plugin.ReadAsync(new FileFormatReadRequest
-            {
-                FormatId = "legacy-ascd",
-                Source = source,
-                FileName = fixture
-            });
-
-            Assert.True(result.Success, result.Error);
-            var payload = Assert.IsType<List<Dictionary<string, object?>>>(result.Payload);
-            Assert.NotEmpty(payload);
-            Assert.All(payload, row =>
-            {
-                Assert.False(string.IsNullOrWhiteSpace(row["id"]?.ToString()));
-                Assert.False(string.IsNullOrWhiteSpace(row["name"]?.ToString()));
-                Assert.False(string.IsNullOrWhiteSpace(row["type"]?.ToString()));
-            });
-        }
-    }
-
-    [Fact]
-    public async Task ReadThenWriteThenReadAsync_RoundTripsEntries()
-    {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var fixturePath = Path.Combine(AppContext.BaseDirectory, "fixtures", "my-documents.ascd");
-
-        if (!File.Exists(fixturePath))
-        {
-            return; // Skip if fixture is not available (e.g., in CI without legacy folder)
-        }
-
-        var bytes = await File.ReadAllBytesAsync(fixturePath);
-        await using var source = new MemoryStream(bytes);
-
-        var firstRead = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source,
-            FileName = "my-documents.ascd"
-        });
-
-        Assert.True(firstRead.Success, firstRead.Error);
-        var payload = Assert.IsType<List<Dictionary<string, object?>>>(firstRead.Payload);
-
-        await using var target = new MemoryStream();
-        var write = await plugin.WriteAsync(new FileFormatWriteRequest
-        {
-            FormatId = "legacy-ascd",
-            Target = target,
-            Payload = payload,
-            FileName = "my-documents.ascd"
-        });
-
-        Assert.True(write.Success, write.Error);
-
-        target.Position = 0;
-        var secondRead = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = target,
-            FileName = "my-documents.ascd"
-        });
-
-        Assert.True(secondRead.Success, secondRead.Error);
-        var reparsed = Assert.IsType<List<Dictionary<string, object?>>>(secondRead.Payload);
-        Assert.Equal(payload.Count, reparsed.Count);
-        Assert.Equal(payload[0]["name"]?.ToString(), reparsed[0]["name"]?.ToString());
-        Assert.Equal(payload[0]["size"]?.ToString(), reparsed[0]["size"]?.ToString());
+        Assert.Equal(2, records.Length);
+        Assert.Contains(records, record => record.Id == "1" && record.Kind == CatalogRecordKind.Folder);
+        Assert.Contains(records, record => record.Id == "2" && record.Size == 6);
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task WriteAndReadAsync_PreservesChildCountForTypedAndJsonPayloads(bool typedPayload)
+    [InlineData("my-documents.ascd")]
+    [InlineData("ftpz.ascd")]
+    public async Task ReadWriteReadAsync_RoundTripsLegacyFixtures(string fixture)
     {
-        object payload;
-        if (typedPayload)
+        var path = Path.Combine(AppContext.BaseDirectory, "fixtures", fixture);
+        if (!File.Exists(path))
         {
-            var catalog = new LegacyAscdCatalog();
-            catalog.Entries.Add(new LegacyAscdEntry
-            {
-                Id = "archive",
-                ParentId = "-1",
-                Name = "Bundle.zip",
-                Type = "scdFile",
-                SizeBytes = 200,
-                ChildrenCount = 3,
-                ContentsState = "Incomplete"
-            });
-            payload = catalog;
-        }
-        else
-        {
-            payload = JsonSerializer.Deserialize<JsonElement>("""
-                [{"id":"archive","name":"Bundle.zip","type":"File","size":200,
-                  "childrenCount":3,"contentsState":"Incomplete"}]
-                """);
+            return; // Host fixtures are optional for standalone builds.
         }
 
-        var row = await RoundTripSingleRowAsync(payload);
+        using var files = new TestFiles();
+        var records = await ReadRecordsAsync(path);
+        Assert.NotEmpty(records);
+        Assert.All(records, record =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(record.Id));
+            Assert.False(string.IsNullOrWhiteSpace(record.Name));
+        });
 
-        Assert.Equal(3L, row["childrenCount"]);
-        Assert.Equal(200L, row["size"]);
-        Assert.Equal("Incomplete", row["contentsState"]);
+        await WriteRecordsAsync(files.Output, records);
+        var reopened = await ReadRecordsAsync(files.Output);
+        Assert.Equal(records.Select(record => (record.Id, record.Name, record.Kind, record.Size)),
+            reopened.Select(record => (record.Id, record.Name, record.Kind, record.Size)));
+    }
+
+    [Fact]
+    public async Task WriteAndReadAsync_PreservesChildCountAndContentsState()
+    {
+        var record = new CatalogRecord("archive", "Bundle.zip", CatalogRecordKind.File)
+        {
+            Size = 200,
+            ChildrenCount = 3,
+            ContentsState = CatalogRecordContentsState.Incomplete
+        };
+        var reopened = await RoundTripAsync(record);
+
+        Assert.Equal(3, reopened.ChildrenCount);
+        Assert.Equal(200, reopened.Size);
+        Assert.Equal(CatalogRecordContentsState.Incomplete, reopened.ContentsState);
     }
 
     [Theory]
     [InlineData("INSERT INTO list VALUES ('0', 'Bundle.zip', '-1', 'scdFile', '', '200', '<?Application_ID?>')")]
     [InlineData("""{"id":"archive","name":"Bundle.zip","type":"File","size":200}""")]
-    public async Task ReadThenWriteAsync_AcceptsOlderRecordsWithoutChildCount(string record)
+    public async Task ReadThenWriteAsync_AcceptsOlderRecordsWithoutChildCount(string row)
     {
-        await using var source = new MemoryStream(CompressText($"# format: skycd-nf 1.0\n{record}"));
-        var result = await LegacyAscdReaderFixture.CreateReader().ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source
-        });
-        Assert.True(result.Success, result.Error);
-        var row = await RoundTripSingleRowAsync(Assert.IsType<List<Dictionary<string, object?>>>(result.Payload));
-        Assert.Equal("Bundle.zip", row["name"]);
-        Assert.Equal(0L, row["childrenCount"]);
-    }
-
-    private static async Task<Dictionary<string, object?>> RoundTripSingleRowAsync(object payload)
-    {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        await using var stream = new MemoryStream();
-        var written = await plugin.WriteAsync(new FileFormatWriteRequest
-        {
-            FormatId = "legacy-ascd",
-            Target = stream,
-            Payload = payload
-        });
-        Assert.True(written.Success, written.Error);
-
-        stream.Position = 0;
-        var reopened = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = stream
-        });
-        Assert.True(reopened.Success, reopened.Error);
-        return Assert.Single(Assert.IsType<List<Dictionary<string, object?>>>(reopened.Payload));
+        using var files = new TestFiles();
+        var source = files.WriteSource($"# format: skycd-nf 1.0\n{row}");
+        var reopened = await RoundTripAsync(Assert.Single(await ReadRecordsAsync(source)));
+        Assert.Equal("Bundle.zip", reopened.Name);
+        Assert.Equal(0, reopened.ChildrenCount);
     }
 
     [Fact]
     public async Task ReadAsync_RejectsInvalidHeader()
     {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var invalidText =
-            "INSERT INTO list (`ID`, `Name`, `ParentID`, `Type`, `Properties`,`Size`, `AID`) VALUES ('0', 'Root', '-1', 'scdFolder', '', '0', '<?Application_ID?>')";
-        var compressed = CompressText(invalidText);
-        await using var source = new MemoryStream(compressed);
-
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source
-        });
-
-        Assert.False(result.Success);
-        Assert.Contains("header", result.Error ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        using var files = new TestFiles();
+        var source = files.WriteSource("INSERT INTO list VALUES ('0', 'Root', '-1', 'scdFolder', '', '0', '')");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ReadRecordsAsync(source));
+        Assert.Contains("header", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
@@ -223,99 +92,36 @@ public class NativeAscdPluginTests
     [InlineData(@"C:\O''Brien)\", @"C:\O'Brien)\")]
     public async Task ReadAsync_PreservesTrailingBackslashInLegacyFolderName(string encodedName, string expectedName)
     {
-        var payload = $"""
-                       # format: skycd-nf 1.0
-                       INSERT INTO list VALUES ('0', '{encodedName}', '-1', 'scdFolder', '', '0', '<?Application_ID?>')
-                       """;
-        await using var source = new MemoryStream(CompressText(payload));
-        var result = await LegacyAscdReaderFixture.CreateReader().ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source
-        });
-
-        Assert.True(result.Success, result.Error);
-        var document = Assert.Single(Assert.IsType<List<Dictionary<string, object?>>>(result.Payload));
-        Assert.Equal(expectedName, document["name"]);
+        using var files = new TestFiles();
+        var source = files.WriteSource($"""
+            # format: skycd-nf 1.0
+            INSERT INTO list VALUES ('0', '{encodedName}', '-1', 'scdFolder', '', '0', '<?Application_ID?>')
+            """);
+        Assert.Equal(expectedName, Assert.Single(await ReadRecordsAsync(source)).Name);
     }
 
     [Fact]
-    public async Task ReadAsync_RejectsMalformedJsonRecordWithLineNumber()
+    public async Task ReadAsync_ToleratesTrailingJunkAndApplicationIdPlaceholder()
     {
-        const string payload = """
-                               # format: skycd-nf 1.0
-                               {"id":"1","name":"before.txt","type":"File","size":1}
-                               {"id":"2","name":"broken.txt
-                               {"id":"3","name":"after.txt","type":"File","size":3}
-                               """;
-        await using var source = new MemoryStream(CompressText(payload));
-
-        var result = await LegacyAscdReaderFixture.CreateReader().ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source
-        });
-
-        Assert.False(result.Success);
-        Assert.Equal("Line 3: Invalid JSON record.", result.Error);
-        Assert.Null(result.Payload);
-    }
-
-    [Fact]
-    public async Task ReadAsync_ToleratesTrailingJunkAndSubstitutesAppId()
-    {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var payload =
-            """
+        using var files = new TestFiles();
+        var source = files.WriteSource("""
             # format: skycd-nf 1.0
             SOME RANDOM TEXT
             INSERT INTO list (`ID`, `Name`, `ParentID`, `Type`, `Properties`,`Size`, `AID`) VALUES ('0', 'Root', '-1', 'scdFolder', '', '0', '<?Application_ID?>'); DROP TABLE list;
-            """;
-        var compressed = CompressText(payload);
-        await using var source = new MemoryStream(compressed);
+            """);
 
-        var result = await plugin.ReadAsync(new FileFormatReadRequest
-        {
-            FormatId = "legacy-ascd",
-            Source = source
-        });
-
-        Assert.True(result.Success, result.Error);
-        var documents = Assert.IsType<List<Dictionary<string, object?>>>(result.Payload);
-        var entry = Assert.Single(documents);
-        Assert.Equal(Guid.Empty.ToString(), entry["applicationId"]?.ToString());
+        Assert.Equal("Root", Assert.Single(await ReadRecordsAsync(source)).Name);
     }
 
     [Fact]
     public async Task WriteAsync_EmitsJsonDocumentLines()
     {
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var payload = new List<Dictionary<string, object?>>
-        {
-            new(StringComparer.OrdinalIgnoreCase)
-            {
-                ["id"] = "1",
-                ["name"] = "Root",
-                ["parentId"] = null,
-                ["type"] = "Folder",
-                ["size"] = 0L,
-                ["childrenCount"] = 0L,
-                ["properties"] = ""
-            }
-        };
+        using var files = new TestFiles();
+        var size = await WriteRecordsAsync(files.Output, new CatalogRecord("1", "Root", CatalogRecordKind.Folder));
+        await using var target = File.OpenRead(files.Output);
+        Assert.Equal(target.Length, size);
 
-        await using var target = new MemoryStream();
-        var write = await plugin.WriteAsync(new FileFormatWriteRequest
-        {
-            FormatId = "legacy-ascd",
-            Target = target,
-            Payload = payload,
-            FileName = "doc.ascd"
-        });
-
-        Assert.True(write.Success, write.Error);
-        target.Position = 0;
-        using var decompressed = new DeflateStream(target, CompressionMode.Decompress, leaveOpen: true);
+        using var decompressed = new DeflateStream(target, CompressionMode.Decompress);
         using var reader = new StreamReader(decompressed);
         var content = await reader.ReadToEndAsync();
 
@@ -325,20 +131,33 @@ public class NativeAscdPluginTests
     }
 
     [Fact]
+    public async Task WriteAsync_DoesNotReplaceExistingFile()
+    {
+        using var files = new TestFiles();
+        await File.WriteAllTextAsync(files.Output, "existing");
+        await Assert.ThrowsAsync<IOException>(() =>
+            WriteRecordsAsync(files.Output, new CatalogRecord("1", "Root", CatalogRecordKind.Folder)));
+
+        Assert.Equal("existing", await File.ReadAllTextAsync(files.Output));
+    }
+
+    [Fact]
     public async Task Version2_RoundTripsEveryJsonPropertyType()
     {
+        using var files = new TestFiles();
         using var input = JsonDocument.Parse("""
-            [{"id":"json","name":"JSON","properties":{
+            {"id":"json","name":"JSON","properties":{
                 "text":"value","number":1.00000000000000000000000000001,"large":1e500,
                 "boolean":true,"null":null,"array":[1,false,null],
                 "object":{"Key":1,"key":2},"control\u0001":42
-            }}]
+            }}
             """);
-        var row = await RoundTripSingleRowAsync(input.RootElement);
-        var properties = Assert.IsType<Dictionary<string, JsonElement>>(row["properties"]);
-        foreach (var member in input.RootElement[0].GetProperty("properties").EnumerateObject())
+        var source = files.WriteSource($"# format: skycd-nf 2.0\n{input.RootElement.GetRawText().ReplaceLineEndings(string.Empty)}");
+        var output = await RoundTripAsync(Assert.Single(await ReadRecordsAsync(source)));
+        foreach (var member in input.RootElement.GetProperty("properties").EnumerateObject())
         {
-            Assert.True(JsonElement.DeepEquals(member.Value, properties[member.Name]), member.Name);
+            var value = JsonSerializer.SerializeToElement(output.Properties[member.Name]);
+            Assert.True(JsonElement.DeepEquals(member.Value, value), member.Name);
         }
     }
 
@@ -348,28 +167,24 @@ public class NativeAscdPluginTests
     [InlineData("""{"name":"XML","properties":"<properties />"}""")]
     public async Task Version2_RejectsInvalidPropertyObjects(string record)
     {
-        await using var source = new MemoryStream(CompressText($"# format: skycd-nf 2.0\n{record}"));
-        var result = await LegacyAscdReaderFixture.CreateReader().ReadAsync(
-            new FileFormatReadRequest { FormatId = "legacy-ascd", Source = source });
+        using var files = new TestFiles();
+        var source = files.WriteSource($"# format: skycd-nf 2.0\n{record}");
 
-        Assert.False(result.Success);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadRecordsAsync(source));
     }
 
     [Fact]
     public async Task ReadAsync_AcceptsOriginalUnquotedParentAndSize()
     {
-        const string text = """
+        using var files = new TestFiles();
+        var source = files.WriteSource("""
             # format: skycd-nf 1.0
             INSERT INTO list (`ID`, `Name`, `ParentID`, `Type`, `Properties`, `Size`, `AID`) VALUES ('2', 'File', 1, 'scdFile', '', 42, '<?Application_ID?>')
-            """;
-        await using var source = new MemoryStream(CompressText(text));
-        var result = await LegacyAscdReaderFixture.CreateReader().ReadAsync(
-            new FileFormatReadRequest { FormatId = "legacy-ascd", Source = source });
+            """);
 
-        Assert.True(result.Success, result.Error);
-        var row = Assert.Single(Assert.IsType<List<Dictionary<string, object?>>>(result.Payload));
-        Assert.Equal("1", row["parentId"]);
-        Assert.Equal(42L, row["size"]);
+        var record = Assert.Single(await ReadRecordsAsync(source));
+        Assert.Equal("1", record.ParentId);
+        Assert.Equal(42, record.Size);
     }
 
     [Theory]
@@ -378,52 +193,64 @@ public class NativeAscdPluginTests
     [InlineData("# format: skycd-nf 2.0\nINSERT INTO list VALUES ('0', 'Root', '-1', 'scdFolder', '', '0', '')")]
     public async Task ReadAsync_RejectsUnsupportedVersionsAndLegacyRowsInVersion2(string text)
     {
-        await using var source = new MemoryStream(CompressText(text));
-        var result = await LegacyAscdReaderFixture.CreateReader().ReadAsync(
-            new FileFormatReadRequest { FormatId = "legacy-ascd", Source = source });
+        using var files = new TestFiles();
+        var source = files.WriteSource(text);
 
-        Assert.False(result.Success);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadRecordsAsync(source));
     }
 
     [Theory]
-    [InlineData("scdCDDisk", "Media")]
-    [InlineData("SCDCDDISK", "Media")]
-    [InlineData("scdMedia", "Media")]
-    [InlineData("scdNetworkRecource", "NetworkFolder")]
-    [InlineData("scdNetworkFolder", "NetworkFolder")]
-    [InlineData("scdNetworkResource", "NetworkResource")]
-    [InlineData("scdFile", "File")]
-    public async Task ReadWriteReadAsync_PreservesLegacyNodeTypes(string legacyType, string expected)
+    [InlineData("scdCDDisk", CatalogRecordKind.Media)]
+    [InlineData("SCDCDDISK", CatalogRecordKind.Media)]
+    [InlineData("scdMedia", CatalogRecordKind.Media)]
+    [InlineData("scdNetworkRecource", CatalogRecordKind.NetworkFolder)]
+    [InlineData("scdNetworkFolder", CatalogRecordKind.NetworkFolder)]
+    [InlineData("scdNetworkResource", CatalogRecordKind.NetworkResource)]
+    [InlineData("scdFile", CatalogRecordKind.File)]
+    public async Task ReadWriteReadAsync_PreservesLegacyNodeKinds(string legacyType, CatalogRecordKind expected)
     {
-        var text = "# format: skycd-nf 1.0\n" +
-            $"INSERT INTO list VALUES ('0', 'Root', '-1', '{legacyType}', '', '0', '<?Application_ID?>')";
-        await using var source = new MemoryStream(CompressText(text));
-        var plugin = LegacyAscdReaderFixture.CreateReader();
-        var read = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "legacy-ascd", Source = source });
-        Assert.True(read.Success, read.Error);
-        var row = Assert.Single(Assert.IsType<List<Dictionary<string, object?>>>(read.Payload));
-        Assert.Equal(expected, row["type"]);
-        Assert.Equal(legacyType, row["legacyType"]);
-        await using var target = new MemoryStream();
-        var write = await plugin.WriteAsync(new FileFormatWriteRequest { FormatId = "legacy-ascd", Target = target, Payload = read.Payload! });
-        Assert.True(write.Success, write.Error);
-        target.Position = 0;
-        var reread = await plugin.ReadAsync(new FileFormatReadRequest { FormatId = "legacy-ascd", Source = target });
-        Assert.True(reread.Success, reread.Error);
-        var restored = Assert.Single(Assert.IsType<List<Dictionary<string, object?>>>(reread.Payload));
-        Assert.Equal(expected, restored["type"]);
-        Assert.Equal(legacyType, restored["legacyType"]);
+        using var files = new TestFiles();
+        var source = files.WriteSource($"""
+            # format: skycd-nf 1.0
+            INSERT INTO list VALUES ('0', 'Root', '-1', '{legacyType}', '', '0', '<?Application_ID?>')
+            """);
+
+        var record = Assert.Single(await ReadRecordsAsync(source));
+        Assert.Equal(expected, record.Kind);
+        Assert.Equal(expected, (await RoundTripAsync(record)).Kind);
     }
 
-    private static byte[] CompressText(string text)
+    private static async Task<CatalogRecord> RoundTripAsync(CatalogRecord record)
     {
-        using var output = new MemoryStream();
-        using (var compressed = new DeflateStream(output, CompressionMode.Compress, leaveOpen: true))
-        using (var writer = new StreamWriter(compressed))
+        using var files = new TestFiles();
+        await WriteRecordsAsync(files.Output, record);
+        return Assert.Single(await ReadRecordsAsync(files.Output));
+    }
+
+    private static async Task<CatalogRecord[]> ReadRecordsAsync(string path)
+    {
+        return await LegacyAscdReaderFixture.CreateReader().ReadAsync(path).Records.ToArrayAsync();
+    }
+
+    private static Task<long> WriteRecordsAsync(string path, params CatalogRecord[] records) =>
+        LegacyAscdReaderFixture.CreateReader().WriteAsync(path, records.ToAsyncEnumerable());
+
+    private sealed class TestFiles : IDisposable
+    {
+        private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("skycd-native-tests-");
+
+        public string Output => Path.Combine(directory.FullName, "output.ascd");
+
+        public string WriteSource(string text)
         {
+            var path = Path.Combine(directory.FullName, "input.ascd");
+            using var output = File.Create(path);
+            using var compressed = new DeflateStream(output, CompressionMode.Compress);
+            using var writer = new StreamWriter(compressed);
             writer.Write(text);
+            return path;
         }
 
-        return output.ToArray();
+        public void Dispose() => directory.Delete(recursive: true);
     }
 }

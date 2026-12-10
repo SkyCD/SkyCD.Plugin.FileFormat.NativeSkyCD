@@ -1,3 +1,4 @@
+using SkyCD.SDK.Capabilities.Properties;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -75,7 +76,7 @@ public sealed partial class NativeAscdPlugin
         var icon = GetString(row, "icon");
         if (!string.IsNullOrWhiteSpace(icon))
         {
-            properties.TryAdd("Icon", icon);
+            properties.TryAdd(KnownPropertyKeys.Icon, icon);
         }
 
         var name = row.GetValueOrDefault("name")?.ToString() ?? string.Empty;

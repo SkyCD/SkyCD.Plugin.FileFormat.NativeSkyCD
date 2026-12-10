@@ -37,7 +37,7 @@ internal static class LegacyAscdReaderFixture
         private static EmbeddedTranslationCatalog LoadCatalog()
         {
             var registry = new TestRegistry();
-            new NativeAscdTranslations().InitializeTranslationRegistry(registry);
+            _ = new NativeAscdTranslations(registry);
             return registry.Catalog!;
         }
     }

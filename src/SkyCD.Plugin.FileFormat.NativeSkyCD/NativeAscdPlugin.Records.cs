@@ -123,12 +123,8 @@ public sealed partial class NativeAscdPlugin
         try
         {
             var properties = value as IReadOnlyDictionary<string, JsonElement> ?? AscdJsonProperties.FromPayload(value);
-            return properties.ToDictionary(property => property.Key, property => property.Value.ValueKind switch
-            {
-                JsonValueKind.Null => null,
-                JsonValueKind.String => (object?)property.Value.GetString(),
-                _ => property.Value
-            }, StringComparer.Ordinal);
+            return properties.ToDictionary(property => property.Key,
+                property => ReadRecordProperty(property.Key, property.Value), StringComparer.Ordinal);
         }
         catch (XmlException)
         {
@@ -139,6 +135,31 @@ public sealed partial class NativeAscdPlugin
         {
             throw new InvalidDataException(exception.Message, exception);
         }
+    }
+
+    private static object? ReadRecordProperty(string key, JsonElement value)
+    {
+        if (key == KnownPropertyKeys.ItemLocation)
+        {
+            if (value.ValueKind != JsonValueKind.Object)
+                return null;
+
+            try
+            {
+                return value.Deserialize<ItemLocation>(JsonSerializerOptions.Web);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        return value.ValueKind switch
+        {
+            JsonValueKind.Null => null,
+            JsonValueKind.String => value.GetString(),
+            _ => value
+        };
     }
 
     private static async IAsyncEnumerable<string> EncodeRowsAsync(IAsyncEnumerable<CatalogRecord> records,

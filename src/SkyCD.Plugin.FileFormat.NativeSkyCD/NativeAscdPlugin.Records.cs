@@ -58,7 +58,7 @@ public sealed partial class NativeAscdPlugin
                 value is JsonElement { ValueKind: JsonValueKind.Undefined } ||
                 !wireMetadata.TryAdd(name, value))
             {
-                throw new InvalidDataException(localization.Get("message.ascd_reader.invalid_metadata"));
+                throw AsInvalidData(new AscdInvalidExportMetadataException(localization));
             }
         }
 

@@ -1,3 +1,4 @@
+using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -193,5 +194,6 @@ public partial class NativeAscdPluginTests
 
         var failure = await Assert.ThrowsAsync<InvalidDataException>(async () => await items.MoveNextAsync());
         Assert.Equal("Line 3: Invalid JSON record.", failure.Message);
+        Assert.IsType<AscdInvalidRecordException>(failure.InnerException);
     }
 }

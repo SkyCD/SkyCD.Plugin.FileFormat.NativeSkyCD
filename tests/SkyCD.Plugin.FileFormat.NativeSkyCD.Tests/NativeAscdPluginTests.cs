@@ -1,3 +1,4 @@
+using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -84,6 +85,7 @@ public partial class NativeAscdPluginTests
         var source = files.WriteSource("INSERT INTO list VALUES ('0', 'Root', '-1', 'scdFolder', '', '0', '')");
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => ReadRecordsAsync(source));
         Assert.Contains("header", error.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.IsType<AscdInvalidHeaderException>(error.InnerException);
     }
 
     [Theory]

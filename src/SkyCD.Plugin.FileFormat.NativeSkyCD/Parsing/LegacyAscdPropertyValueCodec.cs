@@ -277,7 +277,7 @@ internal static class LegacyAscdPropertyValueCodec
         JsonValueKind.Number => ReadNumber(value),
         JsonValueKind.Array => value.EnumerateArray().Select(ReadJsonValue).ToList(),
         JsonValueKind.Object => ReadObject(value),
-        _ => throw new JsonException("Unsupported ASCD property value.")
+        _ => throw new AscdUnsupportedPropertyValueException()
     };
 
     private static Dictionary<string, object?> ReadObject(JsonElement value)
@@ -287,7 +287,7 @@ internal static class LegacyAscdPropertyValueCodec
         {
             if (!result.TryAdd(property.Name, ReadJsonValue(property.Value)))
             {
-                throw new JsonException("Duplicate ASCD property object key.");
+                throw new AscdDuplicatePropertyObjectKeyException();
             }
         }
 
@@ -297,7 +297,7 @@ internal static class LegacyAscdPropertyValueCodec
     private static object ReadNumber(JsonElement value) =>
         TryReadNumber(value, out var number)
             ? number!
-            : throw new JsonException("Unsupported ASCD property number.");
+            : throw new AscdUnsupportedPropertyNumberException();
 
     private static bool TryReadNumber(JsonElement value, out object? number)
     {

@@ -15,3 +15,4 @@ message:
     expected_quoted_value: "Expected quoted value."
     unterminated_quoted_value: "Unterminated quoted value."
     expected_comma: "Expected comma delimiter between values."
+    unreadable_compression: "This ASCD file could not be decompressed."

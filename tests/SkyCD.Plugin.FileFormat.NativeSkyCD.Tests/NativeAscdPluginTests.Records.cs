@@ -197,6 +197,28 @@ public partial class NativeAscdPluginTests
     }
 
     [Fact]
+    public async Task ReadAsync_LocalizesInvalidCompressionAndPreservesTheUnderlyingError()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllBytesAsync(path, [0x07]);
+            var reader = LegacyAscdReaderFixture.CreateReader("lt");
+
+            var error = await Assert.ThrowsAsync<InvalidDataException>(async () =>
+                await reader.ReadAsync(path).Records.ToArrayAsync());
+
+            Assert.Equal("Nepavyko išskleisti šio ASCD failo.", error.Message);
+            var compressionError = Assert.IsType<AscdUnreadableCompressionException>(error.InnerException);
+            Assert.IsType<InvalidDataException>(compressionError.InnerException);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task ReadAsync_ReportsLineNumberDuringDeferredEnumeration()
     {
         const string text = """

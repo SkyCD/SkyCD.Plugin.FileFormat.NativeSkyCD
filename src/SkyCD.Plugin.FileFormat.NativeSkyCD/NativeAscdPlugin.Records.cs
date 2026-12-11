@@ -69,7 +69,7 @@ public sealed partial class NativeAscdPlugin
         return destination.Length;
     }
 
-    private static CatalogRecord ToRecord(Dictionary<string, object?> row)
+    private CatalogRecord ToRecord(Dictionary<string, object?> row)
     {
         var properties = ReadRecordProperties(row.GetValueOrDefault("properties") ?? row.GetValueOrDefault("propertiesXml"));
         var status = GetString(row, "status", GetString(row, "statusName"));
@@ -118,7 +118,7 @@ public sealed partial class NativeAscdPlugin
         };
     }
 
-    private static Dictionary<string, object?> ReadRecordProperties(object? value)
+    private Dictionary<string, object?> ReadRecordProperties(object? value)
     {
         try
         {
@@ -133,7 +133,7 @@ public sealed partial class NativeAscdPlugin
         }
         catch (UnsupportedHistoricalAscdPropertyException exception)
         {
-            throw new InvalidDataException(exception.Message, exception);
+            throw new InvalidDataException(FormatUnsupportedProperty(exception), exception);
         }
     }
 

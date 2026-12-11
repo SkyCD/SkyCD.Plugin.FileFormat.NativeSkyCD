@@ -7,16 +7,16 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 
 internal static class LegacyAscdReaderFixture
 {
-    internal static NativeAscdPlugin CreateReader() => new(new EnglishTranslations());
+    internal static NativeAscdPlugin CreateReader(string culture = "en") => new(new CatalogTranslations(culture));
 
-    private sealed class EnglishTranslations : ITranslationProvider
+    private sealed class CatalogTranslations(string culture) : ITranslationProvider
     {
         private static readonly EmbeddedTranslationCatalog Catalog = LoadCatalog();
 
         public string Get(string key)
         {
             var yaml = new YamlStream();
-            using var input = new StringReader(Catalog.GetCatalog("en")!);
+            using var input = new StringReader(Catalog.GetCatalog(culture)!);
             yaml.Load(input);
             var node = yaml.Documents[0].RootNode;
             foreach (var segment in key.Split('.'))

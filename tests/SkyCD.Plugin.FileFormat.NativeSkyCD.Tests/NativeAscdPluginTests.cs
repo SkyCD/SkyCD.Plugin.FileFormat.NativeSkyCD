@@ -1,5 +1,6 @@
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -7,6 +8,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.Properties;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
@@ -220,6 +222,38 @@ public partial class NativeAscdPluginTests
         var record = Assert.Single(await ReadRecordsAsync(source));
         Assert.Equal(expected, record.Kind);
         Assert.Equal(expected, (await RoundTripAsync(record)).Kind);
+    }
+
+    [Fact]
+    public async Task ReadWriteReadAsync_MaterializesItemLocation()
+    {
+        var location = new ItemLocation { SourceId = "rack-1", Name = "Archive", Latitude = 54 };
+        var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
+        {
+            Properties = new Dictionary<string, object?> { [KnownPropertyKeys.ItemLocation] = location }
+        };
+
+        var reopened = await RoundTripAsync(record);
+
+        Assert.Equal(location, Assert.IsType<ItemLocation>(reopened.Properties[KnownPropertyKeys.ItemLocation]));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"not a location\"")]
+    [InlineData("[]")]
+    [InlineData("""{"latitude":"unknown"}""")]
+    public async Task ReadWriteReadAsync_MalformedOrNullItemLocationBecomesNull(string json)
+    {
+        using var value = JsonDocument.Parse(json);
+        var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
+        {
+            Properties = new Dictionary<string, object?> { [KnownPropertyKeys.ItemLocation] = value.RootElement }
+        };
+
+        var reopened = await RoundTripAsync(record);
+
+        Assert.Null(reopened.Properties[KnownPropertyKeys.ItemLocation]);
     }
 
     private static async Task<CatalogRecord> RoundTripAsync(CatalogRecord record)

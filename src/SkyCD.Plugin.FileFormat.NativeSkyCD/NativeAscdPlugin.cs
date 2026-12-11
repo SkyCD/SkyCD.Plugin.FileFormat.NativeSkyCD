@@ -51,18 +51,21 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
         var detail = exception switch
         {
             DuplicateLegacyAscdPropertyException duplicate => localization.Format("message.ascd_reader.duplicate_property", duplicate.PropertyName),
-            UnsupportedHistoricalAscdPropertyException unsupported => localization.Format("message.ascd_reader.unsupported_property", unsupported.PropertyName),
+            UnsupportedHistoricalAscdPropertyException unsupported => FormatUnsupportedProperty(unsupported),
             _ => localization.Get("message.ascd_reader.invalid_historical_properties")
         };
         return FormatLineError(lineNumber, detail);
     }
+
+    private string FormatUnsupportedProperty(UnsupportedHistoricalAscdPropertyException exception) =>
+        localization.Format("message.ascd_reader.unsupported_property", exception.PropertyName);
 
     private async IAsyncEnumerable<(Dictionary<string, object?> Fields, bool IsMetadata)> ReadRowsAsync(
         Stream source, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         using var compressed = new DeflateStream(source, CompressionMode.Decompress, leaveOpen: true);
-        using var reader = await AscdTextEncoding.CreateReaderAsync(compressed, cancellationToken);
+        using var reader = await CreateTextReaderAsync(compressed, cancellationToken);
 
         var lineNumber = 0;
         string? header;
@@ -112,6 +115,18 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
         }
     }
 
+    private async Task<StreamReader> CreateTextReaderAsync(Stream compressed, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await AscdTextEncoding.CreateReaderAsync(compressed, cancellationToken);
+        }
+        catch (InvalidDataException exception)
+        {
+            throw AsInvalidData(new AscdUnreadableCompressionException(localization, exception));
+        }
+    }
+
     private async ValueTask<string?> ReadLineAsync(StreamReader reader, CancellationToken cancellationToken)
     {
         try
@@ -121,6 +136,10 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
         catch (DecoderFallbackException exception)
         {
             throw AsInvalidData(new AscdInvalidEncodingException(localization, exception));
+        }
+        catch (InvalidDataException exception)
+        {
+            throw AsInvalidData(new AscdUnreadableCompressionException(localization, exception));
         }
     }
 

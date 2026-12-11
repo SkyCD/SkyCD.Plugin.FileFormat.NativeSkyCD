@@ -21,8 +21,7 @@ public partial class NativeAscdPluginTests
         var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "Ascd", "catalog-sample.ascd");
         var records = await ReadRecordsAsync(path);
 
-        Assert.Equal(3, records.Length);
-        Assert.Contains(records, record => record.Id == "library" && record.ParentId is null);
+        Assert.Equal(2, records.Length);
         Assert.Contains(records, record => record.Id == "1" && record.Kind == CatalogRecordKind.Folder);
         Assert.Contains(records, record => record.Id == "2" && record.Size == 6);
     }
@@ -76,7 +75,7 @@ public partial class NativeAscdPluginTests
     {
         using var files = new TestFiles();
         var source = files.WriteSource($"# format: skycd-nf 1.0\n{row}");
-        var reopened = await RoundTripAsync(Assert.Single(await ReadRecordsAsync(source), item => item.Id != "library"));
+        var reopened = await RoundTripAsync(Assert.Single(await ReadRecordsAsync(source)));
         Assert.Equal("Bundle.zip", reopened.Name);
         Assert.Equal(0, reopened.ChildrenCount);
     }
@@ -102,7 +101,7 @@ public partial class NativeAscdPluginTests
             # format: skycd-nf 1.0
             INSERT INTO list VALUES ('0', '{encodedName}', '-1', 'scdFolder', '', '0', '<?Application_ID?>')
             """);
-        Assert.Equal(expectedName, Assert.Single(await ReadRecordsAsync(source), item => item.Id != "library").Name);
+        Assert.Equal(expectedName, Assert.Single(await ReadRecordsAsync(source)).Name);
     }
 
     [Fact]
@@ -115,7 +114,7 @@ public partial class NativeAscdPluginTests
             INSERT INTO list (`ID`, `Name`, `ParentID`, `Type`, `Properties`,`Size`, `AID`) VALUES ('0', 'Root', '-1', 'scdFolder', '', '0', '<?Application_ID?>'); DROP TABLE list;
             """);
 
-        Assert.Equal("Root", Assert.Single(await ReadRecordsAsync(source), item => item.Id != "library").Name);
+        Assert.Equal("Root", Assert.Single(await ReadRecordsAsync(source)).Name);
     }
 
     [Fact]
@@ -158,7 +157,7 @@ public partial class NativeAscdPluginTests
             }}
             """);
         var source = files.WriteSource($"# format: skycd-nf 2.0\n{input.RootElement.GetRawText().ReplaceLineEndings(string.Empty)}");
-        var output = await RoundTripAsync(Assert.Single(await ReadRecordsAsync(source), item => item.Id != "library"));
+        var output = await RoundTripAsync(Assert.Single(await ReadRecordsAsync(source)));
         foreach (var member in input.RootElement.GetProperty("properties").EnumerateObject())
         {
             var value = JsonSerializer.SerializeToElement(output.Properties[member.Name]);
@@ -187,7 +186,7 @@ public partial class NativeAscdPluginTests
             INSERT INTO list (`ID`, `Name`, `ParentID`, `Type`, `Properties`, `Size`, `AID`) VALUES ('2', 'File', 1, 'scdFile', '', 42, '<?Application_ID?>')
             """);
 
-        var record = Assert.Single(await ReadRecordsAsync(source), item => item.Id != "library");
+        var record = Assert.Single(await ReadRecordsAsync(source));
         Assert.Equal("1", record.ParentId);
         Assert.Equal(42, record.Size);
     }
@@ -220,7 +219,7 @@ public partial class NativeAscdPluginTests
             INSERT INTO list VALUES ('0', 'Root', '-1', '{legacyType}', '', '0', '<?Application_ID?>')
             """);
 
-        var record = Assert.Single(await ReadRecordsAsync(source), item => item.Id != "library");
+        var record = Assert.Single(await ReadRecordsAsync(source));
         Assert.Equal(expected, record.Kind);
         Assert.Equal(expected, (await RoundTripAsync(record)).Kind);
     }
@@ -261,9 +260,7 @@ public partial class NativeAscdPluginTests
     {
         using var files = new TestFiles();
         await WriteRecordsAsync(files.Output, record);
-        var reopened = await ReadRecordsAsync(files.Output);
-        Assert.Contains(reopened, item => item.Id == "library" && item.ParentId is null);
-        return Assert.Single(reopened, item => item.Id == record.Id);
+        return Assert.Single(await ReadRecordsAsync(files.Output));
     }
 
     private static async Task<CatalogRecord[]> ReadRecordsAsync(string path)

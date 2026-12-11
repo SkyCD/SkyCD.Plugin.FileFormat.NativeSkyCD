@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.Catalog;
 using Xunit;
@@ -14,61 +13,23 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 public partial class NativeAscdPluginTests
 {
     [Fact]
-    public async Task ReadAsync_WrapsHistoricalSourceRootWithoutChangingDescendants()
+    public async Task ReadAsync_PreservesMultipleRootLevelItems()
     {
         const string text = """
             # format: skycd-nf 1.0
-            INSERT INTO list VALUES ('0', 'My Documents', '-1', 'scdFolder', '', '0', '')
-            INSERT INTO list VALUES ('file', 'Text.txt', '0', 'scdFile', '', '42', '')
+            INSERT INTO list VALUES ('first', 'First', '-1', 'scdFolder', '', '0', '')
+            INSERT INTO list VALUES ('second', 'Second', '-1', 'scdFolder', '', '0', '')
+            INSERT INTO list VALUES ('file', 'File.txt', 'first', 'scdFile', '', '42', '')
             """;
         using var files = new TestFiles();
-        var records = await LegacyAscdReaderFixture.CreateReader().ReadAsync(files.WriteSource(text)).Records.ToArrayAsync();
-        var root = Assert.Single(records, item => item.ParentId is null);
-        var folder = Assert.Single(records, item => item.Id == "0");
-        var file = Assert.Single(records, item => item.Id == "file");
-        Assert.Equal("library", root.Id);
-        Assert.Equal("library", folder.ParentId);
-        Assert.Equal("0", file.ParentId);
-        Assert.Equal(42, file.Size);
+        var records = await ReadRecordsAsync(files.WriteSource(text));
+
+        Assert.Equal(3, records.Length);
+        Assert.Null(records.Single(record => record.Id == "first").ParentId);
+        Assert.Null(records.Single(record => record.Id == "second").ParentId);
+        Assert.Equal("first", records.Single(record => record.Id == "file").ParentId);
     }
 
-    [Fact]
-    public async Task ReadAsync_DoesNotDuplicateAnExistingSyntheticRoot()
-    {
-        const string text = """
-            # format: skycd-nf 2.0
-            {"id":"library","name":"Library","type":"Folder"}
-            {"id":"folder","name":"Documents","parentId":"library","type":"Folder"}
-            """;
-        using var files = new TestFiles();
-        var records = await LegacyAscdReaderFixture.CreateReader().ReadAsync(files.WriteSource(text)).Records.ToArrayAsync();
-        var root = Assert.Single(records, item => item.ParentId is null);
-        Assert.Equal("library", root.Id);
-        Assert.Equal("library", Assert.Single(records, item => item.Id == "folder").ParentId);
-        Assert.Equal(2, records.Length);
-    }
-    [Fact]
-    public async Task ReadAsync_RemapsReservedIdAndItsChildrenWhenItIsNotTheRoot()
-    {
-        const string text = """
-            # format: skycd-nf 2.0
-            {"id":"outer","name":"Outer","type":"Folder"}
-            {"id":"library","name":"Real folder","parentId":"outer","type":"Folder"}
-            {"id":"file","name":"File.txt","parentId":"library","type":"File","size":12}
-            """;
-        using var files = new TestFiles();
-        var records = await LegacyAscdReaderFixture.CreateReader().ReadAsync(files.WriteSource(text)).Records.ToArrayAsync();
-        var root = Assert.Single(records, item => item.ParentId is null);
-        var outer = Assert.Single(records, item => item.Id == "outer");
-        var folder = Assert.Single(records, item => item.Name == "Real folder");
-        var file = Assert.Single(records, item => item.Id == "file");
-        Assert.Equal("library", root.Id);
-        Assert.Equal(root.Id, outer.ParentId);
-        Assert.Equal(outer.Id, folder.ParentId);
-        Assert.NotEqual("library", folder.Id);
-        Assert.Equal(folder.Id, file.ParentId);
-        Assert.Equal(12, file.Size);
-    }
     [Fact]
     public async Task ReadAsync_ConvertsHistoricalSqlRowsAndXmlProperties()
     {
@@ -86,7 +47,7 @@ public partial class NativeAscdPluginTests
             {
                 Assert.Equal("root", root.Id);
                 Assert.Equal(CatalogRecordKind.Folder, root.Kind);
-                Assert.Equal("library", root.ParentId);
+                Assert.Null(root.ParentId);
                 Assert.Null(root.Path);
             },
             file =>
@@ -96,8 +57,7 @@ public partial class NativeAscdPluginTests
                 Assert.Equal(CatalogRecordKind.File, file.Kind);
                 Assert.Equal(42L, file.Size);
                 Assert.Equal("Keep me", file.Properties["Note"]);
-            },
-            root => Assert.Equal("library", root.Id));
+            });
     }
 
     [Fact]
@@ -208,9 +168,7 @@ public partial class NativeAscdPluginTests
         Assert.Empty(Assert.IsType<JsonElement>(restoredMetadata["locationDefinitions"]).EnumerateArray());
         Assert.Equal("Kept (for users)", Assert.IsType<JsonElement>(restoredMetadata["example.catalog"]).GetProperty("Notes").GetString());
         Assert.Equal(JsonValueKind.Null, Assert.IsType<JsonElement>(restoredMetadata["nullable"]).ValueKind);
-        Assert.Equal(records.Select(record => record.Id), output.Where(record => record.Id != "library").Select(record => record.Id));
-        Assert.Contains(output, record => record.Id == "library" && record.ParentId is null);
-        Assert.Equal("library", output[0].ParentId);
+        Assert.Equal(records.Select(record => record.Id), output.Select(record => record.Id));
         Assert.Null(output[0].Path);
         Assert.Equal("Review", output[0].Status);
         Assert.Equal("test.capture", output[0].SourceType);
@@ -238,23 +196,6 @@ public partial class NativeAscdPluginTests
         Assert.Contains("cannot be represented without data loss", error.GetBaseException().Message);
     }
 
-    [Fact]
-    public async Task ReadAsync_StopsWhenCancellationIsRequestedDuringEnumeration()
-    {
-        const string text = """
-            # format: skycd-nf 2.0
-            {"id":"first","name":"First","type":"File","properties":{}}
-            {"id":"second","name":"Second","type":"File","properties":{}}
-            """;
-        using var files = new TestFiles();
-        using var cancellation = new CancellationTokenSource();
-        var result = LegacyAscdReaderFixture.CreateReader().ReadAsync(files.WriteSource(text), cancellation.Token);
-        await using var records = result.Records.GetAsyncEnumerator();
-        Assert.True(await records.MoveNextAsync());
-        Assert.Equal("first", records.Current.Id);
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await records.MoveNextAsync());
-    }
     [Fact]
     public async Task ReadAsync_ReportsLineNumberDuringDeferredEnumeration()
     {

@@ -30,68 +30,12 @@ public sealed partial class NativeAscdPlugin
         IDictionary<string, object?> metadata, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var ids = new HashSet<string>(StringComparer.Ordinal);
-        var hasStructuredEntries = false;
-        var hasPathRows = false;
-        var hasRoot = false;
-        try
-        {
-            await using var scan = File.OpenRead(sourcePath);
-            await foreach (var (fields, isMetadata) in ReadRowsAsync(scan, cancellationToken))
-            {
-                if (isMetadata)
-                {
-                    continue;
-                }
-
-                var id = GetString(fields, "id", GetString(fields, "nodeId"));
-                var name = fields.GetValueOrDefault("name")?.ToString() ?? string.Empty;
-                var path = GetString(fields, "fullPath");
-                var parent = GetString(fields, "parentId");
-                var type = name.Length == 0 && path.Length > 0
-                    ? GetString(fields, "kind", GetString(fields, "type"))
-                    : GetString(fields, "type", GetString(fields, "kind"));
-                if (id.Length > 0)
-                {
-                    ids.Add(id);
-                }
-
-                hasStructuredEntries |= name.Length > 0;
-                hasPathRows |= path.Length > 0;
-                hasRoot |= id == "library" && parent is "" or "-1" &&
-                    type.Equals("folder", StringComparison.OrdinalIgnoreCase);
-            }
-        }
-        catch (InvalidDataException)
-        {
-            // Preserve deferred parse errors during the actual enumeration below.
-        }
-
-        var normalizeStructuredRoots = hasStructuredEntries && !hasPathRows;
-        string? remappedId = null;
-        if (normalizeStructuredRoots && !hasRoot && ids.Contains("library"))
-        {
-            do
-            {
-                remappedId = $"import-{Guid.NewGuid():N}";
-            } while (ids.Contains(remappedId));
-        }
-
         await using var source = File.OpenRead(sourcePath);
         await foreach (var (fields, isMetadata) in ReadRowsAsync(source, cancellationToken))
         {
             if (!isMetadata)
             {
-                var record = ToRecord(fields);
-                if (normalizeStructuredRoots && (record.Id != "library" || !hasRoot))
-                {
-                    var id = record.Id == "library" && remappedId is not null ? remappedId : record.Id;
-                    var parent = record.ParentId is null && record.Name.Length > 0 ? "library" :
-                        record.ParentId == "library" && remappedId is not null ? remappedId : record.ParentId;
-                    record = record with { Id = id, ParentId = parent };
-                }
-
-                yield return record;
+                yield return ToRecord(fields);
                 continue;
             }
 
@@ -100,11 +44,6 @@ public sealed partial class NativeAscdPlugin
                 cancellationToken.ThrowIfCancellationRequested();
                 metadata[name] = value;
             }
-        }
-
-        if (normalizeStructuredRoots && !hasRoot)
-        {
-            yield return new CatalogRecord("library", "Library", CatalogRecordKind.Folder);
         }
     }
 

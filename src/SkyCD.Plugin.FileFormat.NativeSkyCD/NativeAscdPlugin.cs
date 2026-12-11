@@ -40,6 +40,9 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
 
     public int ExactPropertyNamesVersion => 1;
 
+    // The host catches InvalidDataException to translate import failures. Preserve the typed cause.
+    private static InvalidDataException AsInvalidData(Exception cause) => new(cause.Message, cause);
+
     private string FormatLineError(int lineNumber, string detail) =>
         localization.Format("message.ascd_reader.line_error", lineNumber, detail);
 
@@ -72,7 +75,7 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
 
         if (header is null || GetRecordParser(header) is not { } parser)
         {
-            throw new InvalidDataException(localization.Get("message.ascd_reader.invalid_header"));
+            throw AsInvalidData(new AscdInvalidHeaderException(localization));
         }
 
         string? line;
@@ -89,10 +92,14 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
             var trimmedLine = line.Trim();
             if (trimmedLine.StartsWith(MetadataPrefix, StringComparison.Ordinal))
             {
-                if (hasMetadata || !TryReadMetadata(trimmedLine[MetadataPrefix.Length..], out var metadata))
+                if (hasMetadata)
                 {
-                    throw new InvalidDataException(FormatLineError(lineNumber,
-                        localization.Get("message.ascd_reader.invalid_metadata")));
+                    throw AsInvalidData(new AscdDuplicateMetadataException(localization, lineNumber));
+                }
+
+                if (!TryReadMetadata(trimmedLine[MetadataPrefix.Length..], out var metadata))
+                {
+                    throw AsInvalidData(new AscdInvalidMetadataException(localization, lineNumber));
                 }
 
                 hasMetadata = true;
@@ -113,7 +120,7 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
         }
         catch (DecoderFallbackException exception)
         {
-            throw new InvalidDataException(localization.Get("message.ascd_reader.invalid_encoding"), exception);
+            throw AsInvalidData(new AscdInvalidEncodingException(localization, exception));
         }
     }
 
@@ -133,7 +140,7 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
 
         if (error is not null)
         {
-            throw new InvalidDataException(FormatLineError(lineNumber, error));
+            throw AsInvalidData(new AscdInvalidRecordException(localization, lineNumber, error));
         }
 
         if (document?.Remove(StatusNameKey, out var statusName) == true)

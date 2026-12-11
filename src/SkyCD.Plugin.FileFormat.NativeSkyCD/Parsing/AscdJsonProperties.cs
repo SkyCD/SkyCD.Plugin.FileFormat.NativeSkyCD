@@ -16,7 +16,7 @@ internal static class AscdJsonProperties
     {
         if (properties.ValueKind != JsonValueKind.Object)
         {
-            throw new JsonException("ASCD properties must be a JSON object.");
+            throw new AscdPropertyObjectRequiredException();
         }
 
         return ReadObject(properties);
@@ -31,7 +31,7 @@ internal static class AscdJsonProperties
             JsonElement { ValueKind: JsonValueKind.String } text => ReadLegacyXml(text.GetString()!),
             JsonElement json => Read(json),
             IDictionary dictionary => FromDictionary(dictionary),
-            _ => throw new JsonException("ASCD properties must be a JSON object.")
+            _ => throw new AscdPropertyObjectRequiredException()
         };
     }
 

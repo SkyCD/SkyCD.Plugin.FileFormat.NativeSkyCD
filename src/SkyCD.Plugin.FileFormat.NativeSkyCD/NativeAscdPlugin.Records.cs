@@ -31,11 +31,24 @@ public sealed partial class NativeAscdPlugin
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var source = File.OpenRead(sourcePath);
+        var records = new List<CatalogRecord>();
+        var streamedCount = 0;
+        var hasPathOnlyRecords = false;
         await foreach (var (fields, isMetadata) in ReadRowsAsync(source, cancellationToken))
         {
             if (!isMetadata)
             {
-                yield return ToRecord(fields);
+                var record = ToRecord(fields);
+                records.Add(record);
+                if (!hasPathOnlyRecords && record.Name.Length > 0)
+                {
+                    streamedCount++;
+                    yield return record;
+                }
+                else
+                {
+                    hasPathOnlyRecords = true;
+                }
                 continue;
             }
 
@@ -44,6 +57,17 @@ public sealed partial class NativeAscdPlugin
                 cancellationToken.ThrowIfCancellationRequested();
                 metadata[name] = value;
             }
+        }
+
+        if (!hasPathOnlyRecords)
+        {
+            yield break;
+        }
+
+        foreach (var record in AscdPathTreeBuilder.Build(records, localization).Skip(streamedCount))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return record;
         }
     }
 

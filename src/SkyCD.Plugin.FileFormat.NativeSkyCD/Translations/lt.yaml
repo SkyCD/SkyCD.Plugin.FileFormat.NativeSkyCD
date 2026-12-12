@@ -1,5 +1,13 @@
 message:
   ascd_reader:
+    duplicate_path: "ASCD kataloge kartojasi kelias „{0}“."
+    invalid_path: "ASCD kelias „{0}“ nenurodo įrašo."
+    invalid_parent: "ASCD įrašui „{0}“ negalima priskirti pirminio įrašo „{1}“: {2}."
+    parent_reason:
+      missing: "pirminis įrašas nerastas"
+      cycle: "pirminių įrašų nuorodos sudaro ciklą"
+      path_conflict: "visas kelias nurodo kitą pirminį įrašą"
+      network_resource: "pirminis įrašas yra tinklo išteklius"
     line_error: "Eilutė {0}: {1}"
     duplicate_property: "Istorinio ASCD įrašo savybėse kartojasi raktas „{0}“."
     unsupported_property: "Istorinio ASCD įrašo savybės „{0}“ negalima perteikti neprarandant duomenų."

@@ -61,7 +61,7 @@ public partial class NativeAscdPluginTests
     }
 
     [Fact]
-    public async Task ReadAsync_PreservesHistoricalPathRowsAndMergesNoSyntheticIds()
+    public async Task ReadAsync_BuildsHistoricalPathRowsWithoutAWrapper()
     {
         const string text = """
             # format: skycd-nf 2.0
@@ -80,28 +80,19 @@ public partial class NativeAscdPluginTests
         Assert.Equal(JsonValueKind.Array, tags.ValueKind);
         Assert.Empty(tags.EnumerateArray());
 
-        Assert.Collection(items,
-            row =>
-            {
-                Assert.Empty(row.Id);
-                Assert.Empty(row.Name);
-                Assert.Equal(@"\share\root", row.Path);
-                Assert.Equal(CatalogRecordKind.Folder, row.Kind);
-                Assert.Equal("encrypted", row.Properties["Password"]);
-            },
-            row =>
-            {
-                Assert.Equal("raw", row.Id);
-                Assert.Equal("Reports/raw.txt", row.Path);
-                Assert.Equal(CatalogRecordKind.File, row.Kind);
-                Assert.Equal(12L, row.Size);
-            },
-            row =>
-            {
-                Assert.Equal("child", row.Id);
-                Assert.Equal("external", row.ParentId);
-                Assert.Null(row.Path);
-            });
+        var share = Assert.Single(items, row => row.Name == "share");
+        var root = Assert.Single(items, row => row.Name == "root");
+        var reports = Assert.Single(items, row => row.Name == "Reports");
+        var file = Assert.Single(items, row => row.Id == "raw");
+        Assert.Null(share.ParentId);
+        Assert.Null(reports.ParentId);
+        Assert.Equal(share.Id, root.ParentId);
+        Assert.Equal(CatalogRecordKind.Folder, root.Kind);
+        Assert.Equal("encrypted", root.Properties["Password"]);
+        Assert.Equal(reports.Id, file.ParentId);
+        Assert.Equal("raw.txt", file.Name);
+        Assert.Equal(12L, file.Size);
+        Assert.Equal("external", Assert.Single(items, row => row.Id == "child").ParentId);
     }
 
     [Fact]
@@ -122,10 +113,95 @@ public partial class NativeAscdPluginTests
         var decoded = await ReadRecordsAsync(files.Output);
         Assert.Equal(records.Select(record => (record.Id, record.Name, record.ParentId, record.Path, record.Kind, record.Size)),
             decoded.Select(record => (record.Id, record.Name, record.ParentId, record.Path, record.Kind, record.Size)));
-        Assert.Equal("Disk/Documents", decoded[0].Path);
-        Assert.Equal("Disk/Documents/report.pdf", decoded[1].Path);
-        Assert.Empty(decoded[1].Name);
-        Assert.Null(decoded[2].Path);
+        Assert.Equal("Disk/Documents", Assert.Single(decoded, record => record.Id == "anchor").Path);
+        var terminal = Assert.Single(decoded, record => record.Id == "terminal");
+        Assert.Equal("report.pdf", terminal.Name);
+        Assert.Equal("anchor", terminal.ParentId);
+        Assert.Equal("anchor", Assert.Single(decoded, record => record.Id == "child").ParentId);
+        Assert.DoesNotContain(decoded, record => record.Name == "Disk");
+    }
+
+    [Fact]
+    public async Task ReadAsync_BuildsIndependentPathRootsAndNetworkResources()
+    {
+        const string text = """
+            # format: skycd-nf 2.0
+            {"id":"first","fullPath":"Library/x.txt","size":12,"properties":{"Note":"kept"}}
+            {"id":"second","fullPath":"Other/y.txt","size":24,"properties":{}}
+            {"id":"url","fullPath":"https://example.test/a","size":8,"properties":{}}
+            """;
+        using var files = new TestFiles();
+        var records = await ReadRecordsAsync(files.WriteSource(text));
+
+        var library = Assert.Single(records, record => record.Name == "Library");
+        var other = Assert.Single(records, record => record.Name == "Other");
+        var host = Assert.Single(records, record => record.Name == "example.test");
+        Assert.All(new[] { library, other, host }, root => Assert.Null(root.ParentId));
+        var file = Assert.Single(records, record => record.Id == "first");
+        Assert.Equal(library.Id, file.ParentId);
+        Assert.Equal("kept", file.Properties["Note"]);
+        Assert.Equal(other.Id, Assert.Single(records, record => record.Id == "second").ParentId);
+        var url = Assert.Single(records, record => record.Id == "url");
+        Assert.Equal(host.Id, url.ParentId);
+        Assert.Equal(CatalogRecordKind.NetworkResource, url.Kind);
+    }
+
+    [Fact]
+    public async Task ReadAsync_RejectsHistoricalPathAliasesInsteadOfDroppingARecord()
+    {
+        const string text = """
+            # format: skycd-nf 2.0
+            {"id":"first","fullPath":"Library/x.txt","properties":{"Note":"one"}}
+            {"id":"second","fullPath":"library/x.txt","properties":{"Note":"two"}}
+            """;
+        using var files = new TestFiles();
+        await Assert.ThrowsAsync<AscdDuplicatePathException>(() => ReadRecordsAsync(files.WriteSource(text)));
+    }
+
+    [Theory]
+    [InlineData("en", "duplicate path")]
+    [InlineData("lt", "kartojasi kelias")]
+    public async Task ReadAsync_LocalizesHistoricalPathErrors(string culture, string expected)
+    {
+        const string text = """
+            # format: skycd-nf 2.0
+            {"id":"first","fullPath":"Library/x.txt"}
+            {"id":"second","fullPath":"library/x.txt"}
+            """;
+        using var files = new TestFiles();
+        var source = files.WriteSource(text);
+        var reader = LegacyAscdReaderFixture.CreateReader(culture);
+        var error = await Assert.ThrowsAsync<AscdDuplicatePathException>(async () => await reader.ReadAsync(source).Records.ToArrayAsync());
+        Assert.Contains(expected, error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReadAsync_ExplicitPathParentDoesNotCreateAnUnrelatedFolder()
+    {
+        const string text = """
+            # format: skycd-nf 2.0
+            {"id":"parent","name":"Real","type":"Folder"}
+            {"id":"child","parentId":"parent","fullPath":"Unrelated/file.txt","size":12}
+            """;
+        using var files = new TestFiles();
+        var records = await ReadRecordsAsync(files.WriteSource(text));
+
+        Assert.Equal(2, records.Length);
+        var child = Assert.Single(records, record => record.Id == "child");
+        Assert.Equal("parent", child.ParentId);
+        Assert.Equal("file.txt", child.Name);
+        Assert.DoesNotContain(records, record => record.Name == "Unrelated");
+    }
+
+    [Fact]
+    public async Task ReadAsync_RejectsMissingHistoricalPathParents()
+    {
+        const string text = """
+            # format: skycd-nf 2.0
+            {"id":"child","parentId":"missing","fullPath":"Library/x.txt"}
+            """;
+        using var files = new TestFiles();
+        await Assert.ThrowsAsync<AscdInvalidParentException>(() => ReadRecordsAsync(files.WriteSource(text)));
     }
 
     [Fact]

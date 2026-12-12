@@ -1,5 +1,13 @@
 message:
   ascd_reader:
+    duplicate_path: "The ASCD catalog contains duplicate path '{0}'."
+    invalid_path: "The ASCD path '{0}' cannot identify an entry."
+    invalid_parent: "The ASCD entry '{0}' cannot use parent '{1}': {2}."
+    parent_reason:
+      missing: "parent entry is missing"
+      cycle: "parent links form a cycle"
+      path_conflict: "full path identifies a different recorded parent"
+      network_resource: "parent is a network resource"
     line_error: "Line {0}: {1}"
     duplicate_property: "The historical ASCD properties contain a duplicate key '{0}'."
     unsupported_property: "The historical ASCD property '{0}' cannot be represented without data loss."

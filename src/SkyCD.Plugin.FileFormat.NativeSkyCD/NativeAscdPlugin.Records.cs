@@ -100,9 +100,15 @@ public sealed partial class NativeAscdPlugin
             }
         }
 
-        return losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-            FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
-            string.Join(", ", loss.Value.Examples))).ToArray();
+        return
+        [
+            .. losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
+                FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
+                string.Join(", ", loss.Value.Examples))),
+            new("tags", "tagDefinitions", 0),
+            new("locations", "locationDefinitions", 0),
+            new(FileFormatDataLossCategories.Statuses, "statusDefinitions", 0)
+        ];
     }
 
     private static async IAsyncEnumerable<CatalogRecord> PrepareRecordsForWriteAsync(
@@ -118,11 +124,6 @@ public sealed partial class NativeAscdPlugin
             yield return record with { Properties = properties };
         }
     }
-
-    public Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
-        IReadOnlyDictionary<string, object?>? metadata, bool allowDataLoss, CancellationToken cancellationToken) =>
-        WriteAsync(destinationPath, allowDataLoss ? PrepareRecordsForWriteAsync(records, cancellationToken) : records,
-            metadata, cancellationToken);
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
@@ -141,7 +142,8 @@ public sealed partial class NativeAscdPlugin
 
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.None, bufferSize: 4096, useAsync: true);
-        await WriteRowsAsync(destination, wireMetadata, EncodeRowsAsync(records, cancellationToken), cancellationToken);
+        var output = metadata is CatalogWriteMetadata ? PrepareRecordsForWriteAsync(records, cancellationToken) : records;
+        await WriteRowsAsync(destination, wireMetadata, EncodeRowsAsync(output, cancellationToken), cancellationToken);
         await destination.FlushAsync(cancellationToken);
         return destination.Length;
     }

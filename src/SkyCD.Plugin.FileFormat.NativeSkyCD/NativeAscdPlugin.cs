@@ -41,14 +41,6 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
 
     public int ExactPropertyNamesVersion => 1;
 
-    public bool SupportsExactPropertyNames => true;
-
-    public bool SupportsCatalogMetadata(string name) => name is "tagDefinitions" or "locationDefinitions";
-
-    public bool HandlesCatalogScopeLoss(FileFormatDataLossItem item) =>
-        item.Category == FileFormatDataLossCategories.Statuses && item.Name == "statusDefinitions";
-
-
     // The host catches InvalidDataException to translate import failures. Preserve the typed cause.
     private static InvalidDataException AsInvalidData(Exception cause) => new(cause.Message, cause);
 

@@ -120,7 +120,7 @@ public sealed partial class NativeAscdPlugin
     }
 
     public Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
-        IReadOnlyDictionary<string, object?>? metadata, bool allowDataLoss, CancellationToken cancellationToken = default) =>
+        IReadOnlyDictionary<string, object?>? metadata, bool allowDataLoss, CancellationToken cancellationToken) =>
         WriteAsync(destinationPath, allowDataLoss ? PrepareRecordsForWriteAsync(records, cancellationToken) : records,
             metadata, cancellationToken);
 

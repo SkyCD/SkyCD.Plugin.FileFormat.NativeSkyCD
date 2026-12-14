@@ -13,6 +13,37 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 public partial class NativeAscdPluginTests
 {
     [Fact]
+    public async Task AssessmentReportsUncheckedNamesSeparatelyFromKnownCollisions()
+    {
+        var records = new[]
+        {
+            new CatalogRecord("unchecked", "Unchecked", CatalogRecordKind.File)
+            {
+                Properties = Enumerable.Range(0, 1024).ToDictionary(index => $"Property {index}", index => (object?)index)
+            },
+            new CatalogRecord("known", "Known", CatalogRecordKind.File)
+            {
+                Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+            }
+        };
+        var writer = LegacyAscdReaderFixture.CreateReader();
+
+        var losses = (await writer.AssessDataLossAsync("catalog.ascd", records.ToAsyncEnumerable()))
+            .Where(item => item.AffectedCount > 0);
+
+        Assert.Collection(losses, collision =>
+        {
+            Assert.Equal("propertyNameOlderReaderCompatibility", collision.Name);
+            Assert.Equal(1, collision.AffectedCount);
+            Assert.Contains("Known", collision.Sample);
+        }, uncheckedEntries =>
+        {
+            Assert.Equal("propertyNameOlderReaderCompatibilityUnchecked", uncheckedEntries.Name);
+            Assert.Equal(1, uncheckedEntries.AffectedCount);
+        });
+    }
+
+    [Fact]
     public async Task WriteAsync_ReportsAndWritesUnrepresentablePropertiesAsText()
     {
         using var files = new TestFiles();

@@ -1,3 +1,4 @@
+using SkyCD.Plugin.FileFormat.NativeSkyCD.Export;
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
@@ -75,10 +76,12 @@ public sealed partial class NativeAscdPlugin
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
         IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default)
     {
+        var olderReaders = new OlderReaderPropertyNameAssessment();
         var losses = new Dictionary<string, (int Count, List<string> Examples)>(StringComparer.OrdinalIgnoreCase);
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            olderReaders.Add(record);
             foreach (var (name, value) in record.Properties)
             {
                 if (CanPreserveProperty(name, value))
@@ -105,6 +108,7 @@ public sealed partial class NativeAscdPlugin
             .. losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
                 FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
                 string.Join(", ", loss.Value.Examples))),
+            .. olderReaders.GetLosses(),
             new("tags", "tagDefinitions", 0),
             new("locations", "locationDefinitions", 0),
             new(FileFormatDataLossCategories.Statuses, "statusDefinitions", 0)

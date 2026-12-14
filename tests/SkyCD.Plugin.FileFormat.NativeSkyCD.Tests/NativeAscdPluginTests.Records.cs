@@ -13,6 +13,30 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 public partial class NativeAscdPluginTests
 {
     [Fact]
+    public async Task WriteAsync_ReportsAndWritesUnrepresentablePropertiesAsText()
+    {
+        using var files = new TestFiles();
+        var record = new CatalogRecord("root", "Root", CatalogRecordKind.Folder)
+        {
+            Properties = new Dictionary<string, object?>
+            {
+                ["invalid"] = double.NaN,
+                ["valid"] = new { Stars = 4 }
+            }
+        };
+        var plugin = LegacyAscdReaderFixture.CreateReader();
+        var records = new[] { record };
+
+        var loss = Assert.Single(await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable()));
+        Assert.Equal(SkyCD.SDK.Capabilities.FileFormats.FileFormatDataLossFields.PropertyKeyPrefix + "invalid", loss.Name);
+
+        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        var restored = Assert.Single(await plugin.ReadAsync(files.Output).Records.ToArrayAsync());
+        Assert.Equal("NaN", restored.Properties["invalid"]);
+        Assert.Equal(4, Assert.IsType<JsonElement>(restored.Properties["valid"]).GetProperty("Stars").GetInt32());
+    }
+
+    [Fact]
     public async Task ReadAsync_PreservesMultipleRootLevelItems()
     {
         const string text = """

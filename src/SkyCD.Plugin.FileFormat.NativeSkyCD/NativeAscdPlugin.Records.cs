@@ -1,6 +1,7 @@
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -69,6 +70,40 @@ public sealed partial class NativeAscdPlugin
             cancellationToken.ThrowIfCancellationRequested();
             yield return record;
         }
+    }
+
+    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default)
+    {
+        var losses = new Dictionary<string, (int Count, List<string> Examples)>(StringComparer.OrdinalIgnoreCase);
+        await foreach (var record in records.WithCancellation(cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            foreach (var (name, value) in record.Properties)
+            {
+                if (LegacyAscdPropertyValueCodec.IsJsonPropertyName(name) &&
+                    AscdJsonProperties.TryEncodeValue(value, out _))
+                {
+                    continue;
+                }
+
+                if (!losses.TryGetValue(name, out var loss))
+                {
+                    loss = (0, []);
+                }
+
+                if (loss.Examples.Count < 3)
+                {
+                    loss.Examples.Add(record.Name);
+                }
+
+                losses[name] = (loss.Count + 1, loss.Examples);
+            }
+        }
+
+        return losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
+            FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
+            string.Join(", ", loss.Value.Examples))).ToArray();
     }
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
@@ -192,7 +227,10 @@ public sealed partial class NativeAscdPlugin
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var properties = record.Properties.ToDictionary(StringComparer.Ordinal);
+            var properties = record.Properties
+                .Where(property => LegacyAscdPropertyValueCodec.IsJsonPropertyName(property.Key))
+                .ToDictionary(property => property.Key,
+                    property => PreparePropertyValue(property.Value), StringComparer.Ordinal);
             if (record.SourceType is not null)
             {
                 properties[SourceTypeKey] = record.SourceType;
@@ -214,5 +252,17 @@ public sealed partial class NativeAscdPlugin
             };
             yield return BuildDocumentRecordLine(entry, AscdJsonProperties.FromPayload(properties));
         }
+    }
+
+    private static object? PreparePropertyValue(object? value)
+    {
+        if (AscdJsonProperties.TryEncodeValue(value, out var encoded))
+        {
+            return encoded;
+        }
+
+        return value is JsonElement { ValueKind: not JsonValueKind.Undefined } json
+            ? json.GetRawText()
+            : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
     }
 }

@@ -21,7 +21,7 @@ public partial class NativeAscdPluginTests
             Properties = new Dictionary<string, object?>
             {
                 ["invalid"] = double.NaN,
-                ["valid"] = new { Stars = 4 }
+                ["valid"] = new Dictionary<string, object?> { ["Stars"] = 4 }
             }
         };
         var plugin = LegacyAscdReaderFixture.CreateReader();
@@ -30,7 +30,7 @@ public partial class NativeAscdPluginTests
         var loss = Assert.Single(await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable()));
         Assert.Equal(SkyCD.SDK.Capabilities.FileFormats.FileFormatDataLossFields.PropertyKeyPrefix + "invalid", loss.Name);
 
-        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        await plugin.WriteAsync(files.Output, plugin.PrepareRecordsForWriteAsync(records.ToAsyncEnumerable()));
         var restored = Assert.Single(await plugin.ReadAsync(files.Output).Records.ToArrayAsync());
         Assert.Equal("NaN", restored.Properties["invalid"]);
         Assert.Equal(4, Assert.IsType<JsonElement>(restored.Properties["valid"]).GetProperty("Stars").GetInt32());

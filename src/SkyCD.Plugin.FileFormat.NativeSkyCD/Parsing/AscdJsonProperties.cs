@@ -35,22 +35,6 @@ internal static class AscdJsonProperties
         };
     }
 
-    internal static bool TryEncodeValue(object? value, out JsonElement encoded)
-    {
-        try
-        {
-            encoded = value is JsonElement element ? element : JsonSerializer.SerializeToElement(value);
-            ValidateValue(encoded);
-            return encoded.ValueKind != JsonValueKind.Undefined;
-        }
-        catch (Exception exception) when (exception is JsonException or NotSupportedException or ArgumentException or
-            InvalidOperationException or UnsupportedHistoricalAscdPropertyException or DuplicateLegacyAscdPropertyException)
-        {
-            encoded = default;
-            return false;
-        }
-    }
-
     private static Dictionary<string, JsonElement> FromDictionary(IDictionary properties)
     {
         var result = new Dictionary<string, JsonElement>(StringComparer.Ordinal);

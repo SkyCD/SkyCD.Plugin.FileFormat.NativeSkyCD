@@ -17,7 +17,7 @@ using SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
 public sealed partial class NativeAscdPlugin(ITranslationProvider localization) :
-    IFileReader, IFileWriter
+    IFileReader, IFileWriterPreparation
 {
     private const string StatusNameKey = "skycd.status_name";
     private const string MetadataPrefix = "# skycd.metadata ";
@@ -36,9 +36,18 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
             Extensions: [".ascd"],
             MimeTypes: ["application/vnd.skycd.ascd"],
             CanRead: true,
-            CanWrite: true);
+            CanWrite: true)
+        { Priority = 1 };
 
     public int ExactPropertyNamesVersion => 1;
+
+    public bool SupportsExactPropertyNames => true;
+
+    public bool SupportsCatalogMetadata(string name) => name is "tagDefinitions" or "locationDefinitions";
+
+    public bool HandlesCatalogScopeLoss(FileFormatDataLossItem item) =>
+        item.Category == FileFormatDataLossCategories.Statuses && item.Name == "statusDefinitions";
+
 
     // The host catches InvalidDataException to translate import failures. Preserve the typed cause.
     private static InvalidDataException AsInvalidData(Exception cause) => new(cause.Message, cause);

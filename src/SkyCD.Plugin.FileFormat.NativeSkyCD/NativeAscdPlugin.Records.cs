@@ -81,8 +81,7 @@ public sealed partial class NativeAscdPlugin
             cancellationToken.ThrowIfCancellationRequested();
             foreach (var (name, value) in record.Properties)
             {
-                if (LegacyAscdPropertyValueCodec.IsJsonPropertyName(name) &&
-                    AscdJsonProperties.TryEncodeValue(value, out _))
+                if (CanPreserveProperty(name, value))
                 {
                     continue;
                 }
@@ -104,6 +103,20 @@ public sealed partial class NativeAscdPlugin
         return losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
             FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
             string.Join(", ", loss.Value.Examples))).ToArray();
+    }
+
+    public async IAsyncEnumerable<CatalogRecord> PrepareRecordsForWriteAsync(
+        IAsyncEnumerable<CatalogRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var record in records.WithCancellation(cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var properties = record.Properties
+                .Where(property => LegacyAscdPropertyValueCodec.IsJsonPropertyName(property.Key))
+                .ToDictionary(property => property.Key,
+                    property => PreparePropertyValue(property.Key, property.Value), StringComparer.Ordinal);
+            yield return record with { Properties = properties };
+        }
     }
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
@@ -227,10 +240,7 @@ public sealed partial class NativeAscdPlugin
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var properties = record.Properties
-                .Where(property => LegacyAscdPropertyValueCodec.IsJsonPropertyName(property.Key))
-                .ToDictionary(property => property.Key,
-                    property => PreparePropertyValue(property.Value), StringComparer.Ordinal);
+            var properties = record.Properties.ToDictionary(StringComparer.Ordinal);
             if (record.SourceType is not null)
             {
                 properties[SourceTypeKey] = record.SourceType;
@@ -254,15 +264,22 @@ public sealed partial class NativeAscdPlugin
         }
     }
 
-    private static object? PreparePropertyValue(object? value)
+    private static bool CanPreserveProperty(string name, object? value) =>
+        (name == KnownPropertyKeys.ItemLocation && value is ItemLocation) ||
+        LegacyAscdPropertyValueCodec.CanPreserveJson(name, value);
+
+    private static object? PreparePropertyValue(string name, object? value)
     {
-        if (AscdJsonProperties.TryEncodeValue(value, out var encoded))
+        if (CanPreserveProperty(name, value))
         {
-            return encoded;
+            return value;
         }
 
-        return value is JsonElement { ValueKind: not JsonValueKind.Undefined } json
-            ? json.GetRawText()
-            : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+        if (value is JsonElement { ValueKind: not JsonValueKind.Undefined } json)
+        {
+            return json.GetRawText();
+        }
+
+        return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
     }
 }

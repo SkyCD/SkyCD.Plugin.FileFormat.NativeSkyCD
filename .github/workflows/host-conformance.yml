@@ -1,0 +1,48 @@
+name: ASCD host conformance
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  NuGetPackageSourceCredentials_skycd: Username=${{ github.actor }};Password=${{ secrets.GITHUB_TOKEN }};ValidAuthenticationTypes=Basic
+
+jobs:
+  host-conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out NativeSkyCD
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: native
+          persist-credentials: false
+      - name: Check out SkyCD
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: SkyCD/SkyCD
+          ref: main
+          path: host
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 10.0.x
+      - name: Test the host with the native ASCD writer
+        shell: bash
+        run: |
+          project=host/tests/SkyCD.App.Tests/SkyCD.App.Tests.csproj
+          if ! grep -Fq SkyCDNativeAscdProject "$project"; then
+            echo "::notice::The host conformance hook is pending SkyCD/SkyCD#2984."
+            exit 0
+          fi
+          native_project="$GITHUB_WORKSPACE/native/src/SkyCD.Plugin.FileFormat.NativeSkyCD/SkyCD.Plugin.FileFormat.NativeSkyCD.csproj"
+          dotnet test "$project" -c Release "-p:SkyCDNativeAscdProject=$native_project" \
+            --filter 'FullyQualifiedName~LegacyAscd|FullyQualifiedName~NativeAscdCatalogStreamTests|FullyQualifiedName~HistoricalAscd'

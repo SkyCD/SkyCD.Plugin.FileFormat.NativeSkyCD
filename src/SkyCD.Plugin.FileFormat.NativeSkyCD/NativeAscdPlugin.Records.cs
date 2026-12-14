@@ -1,6 +1,8 @@
+using SkyCD.Plugin.FileFormat.NativeSkyCD.Export;
 using SkyCD.SDK.Properties;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -71,6 +73,62 @@ public sealed partial class NativeAscdPlugin
         }
     }
 
+    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default)
+    {
+        var olderReaders = new OlderReaderPropertyNameAssessment();
+        var losses = new Dictionary<string, (int Count, List<string> Examples)>(StringComparer.OrdinalIgnoreCase);
+        await foreach (var record in records.WithCancellation(cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            olderReaders.Add(record);
+            foreach (var (name, value) in record.Properties)
+            {
+                if (CanPreserveProperty(name, value))
+                {
+                    continue;
+                }
+
+                if (!losses.TryGetValue(name, out var loss))
+                {
+                    loss = (0, []);
+                }
+
+                if (loss.Examples.Count < 3)
+                {
+                    loss.Examples.Add(record.Name);
+                }
+
+                losses[name] = (loss.Count + 1, loss.Examples);
+            }
+        }
+
+        return
+        [
+            .. losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
+                FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
+                string.Join(", ", loss.Value.Examples))),
+            .. olderReaders.GetLosses(),
+            new("tags", "tagDefinitions", 0),
+            new("locations", "locationDefinitions", 0),
+            new(FileFormatDataLossCategories.Statuses, "statusDefinitions", 0)
+        ];
+    }
+
+    private static async IAsyncEnumerable<CatalogRecord> PrepareRecordsForWriteAsync(
+        IAsyncEnumerable<CatalogRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        await foreach (var record in records.WithCancellation(cancellationToken))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var properties = record.Properties
+                .Where(property => LegacyAscdPropertyValueCodec.IsJsonPropertyName(property.Key))
+                .ToDictionary(property => property.Key,
+                    property => PreparePropertyValue(property.Key, property.Value), StringComparer.Ordinal);
+            yield return record with { Properties = properties };
+        }
+    }
+
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
@@ -88,7 +146,8 @@ public sealed partial class NativeAscdPlugin
 
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.None, bufferSize: 4096, useAsync: true);
-        await WriteRowsAsync(destination, wireMetadata, EncodeRowsAsync(records, cancellationToken), cancellationToken);
+        var output = PrepareRecordsForWriteAsync(records, cancellationToken);
+        await WriteRowsAsync(destination, wireMetadata, EncodeRowsAsync(output, cancellationToken), cancellationToken);
         await destination.FlushAsync(cancellationToken);
         return destination.Length;
     }
@@ -214,5 +273,24 @@ public sealed partial class NativeAscdPlugin
             };
             yield return BuildDocumentRecordLine(entry, AscdJsonProperties.FromPayload(properties));
         }
+    }
+
+    private static bool CanPreserveProperty(string name, object? value) =>
+        (name == KnownPropertyKeys.ItemLocation && value is ItemLocation) ||
+        LegacyAscdPropertyValueCodec.CanPreserveJson(name, value);
+
+    private static object? PreparePropertyValue(string name, object? value)
+    {
+        if (CanPreserveProperty(name, value) || value is JsonElement element && AscdJsonProperties.IsRepresentable(element))
+        {
+            return value;
+        }
+
+        if (value is JsonElement { ValueKind: not JsonValueKind.Undefined } json)
+        {
+            return json.GetRawText();
+        }
+
+        return Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
     }
 }

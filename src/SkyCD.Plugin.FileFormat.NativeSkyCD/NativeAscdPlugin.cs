@@ -36,7 +36,8 @@ public sealed partial class NativeAscdPlugin(ITranslationProvider localization) 
             Extensions: [".ascd"],
             MimeTypes: ["application/vnd.skycd.ascd"],
             CanRead: true,
-            CanWrite: true);
+            CanWrite: true)
+        { Priority = 1 };
 
     public int ExactPropertyNamesVersion => 1;
 

@@ -13,6 +13,61 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 public partial class NativeAscdPluginTests
 {
     [Fact]
+    public async Task AssessmentReportsUncheckedNamesSeparatelyFromKnownCollisions()
+    {
+        var records = new[]
+        {
+            new CatalogRecord("unchecked", "Unchecked", CatalogRecordKind.File)
+            {
+                Properties = Enumerable.Range(0, 1024).ToDictionary(index => $"Property {index}", index => (object?)index)
+            },
+            new CatalogRecord("known", "Known", CatalogRecordKind.File)
+            {
+                Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+            }
+        };
+        var writer = LegacyAscdReaderFixture.CreateReader();
+
+        var losses = (await writer.AssessDataLossAsync("catalog.ascd", records.ToAsyncEnumerable()))
+            .Where(item => item.AffectedCount > 0);
+
+        Assert.Collection(losses, collision =>
+        {
+            Assert.Equal("propertyNameOlderReaderCompatibility", collision.Name);
+            Assert.Equal(1, collision.AffectedCount);
+            Assert.Contains("Known", collision.Sample);
+        }, uncheckedEntries =>
+        {
+            Assert.Equal("propertyNameOlderReaderCompatibilityUnchecked", uncheckedEntries.Name);
+            Assert.Equal(1, uncheckedEntries.AffectedCount);
+        });
+    }
+
+    [Fact]
+    public async Task WriteAsync_ReportsAndWritesUnrepresentablePropertiesAsText()
+    {
+        using var files = new TestFiles();
+        var record = new CatalogRecord("root", "Root", CatalogRecordKind.Folder)
+        {
+            Properties = new Dictionary<string, object?>
+            {
+                ["invalid"] = double.NaN,
+                ["valid"] = new Dictionary<string, object?> { ["Stars"] = 4 }
+            }
+        };
+        var plugin = LegacyAscdReaderFixture.CreateReader();
+        var records = new[] { record };
+
+        var loss = Assert.Single(await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable()), item => item.AffectedCount > 0);
+        Assert.Equal(SkyCD.SDK.Capabilities.FileFormats.FileFormatDataLossFields.PropertyKeyPrefix + "invalid", loss.Name);
+
+        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        var restored = Assert.Single(await plugin.ReadAsync(files.Output).Records.ToArrayAsync());
+        Assert.Equal("NaN", restored.Properties["invalid"]);
+        Assert.Equal(4, Assert.IsType<JsonElement>(restored.Properties["valid"]).GetProperty("Stars").GetInt32());
+    }
+
+    [Fact]
     public async Task ReadAsync_PreservesMultipleRootLevelItems()
     {
         const string text = """
@@ -219,7 +274,7 @@ public partial class NativeAscdPluginTests
                 Properties = new Dictionary<string, object?>(StringComparer.Ordinal)
                 {
                     ["Serial number"] = envelope,
-                    ["Rating"] = new { Stars = 4 },
+                    ["Rating"] = new Dictionary<string, object?> { ["Stars"] = 4 },
                     ["rating"] = false
                 }
             },

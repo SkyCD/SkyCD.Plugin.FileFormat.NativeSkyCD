@@ -70,6 +70,25 @@ internal static class AscdJsonProperties
         return result;
     }
 
+    internal static bool IsRepresentable(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            return false;
+        }
+
+        try
+        {
+            ValidateValue(value);
+            return true;
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or
+            DuplicateLegacyAscdPropertyException or UnsupportedHistoricalAscdPropertyException)
+        {
+            return false;
+        }
+    }
+
     private static void ValidateValue(JsonElement value)
     {
         switch (value.ValueKind)

@@ -142,7 +142,7 @@ public sealed partial class NativeAscdPlugin
 
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.None, bufferSize: 4096, useAsync: true);
-        var output = metadata is CatalogWriteMetadata ? PrepareRecordsForWriteAsync(records, cancellationToken) : records;
+        var output = PrepareRecordsForWriteAsync(records, cancellationToken);
         await WriteRowsAsync(destination, wireMetadata, EncodeRowsAsync(output, cancellationToken), cancellationToken);
         await destination.FlushAsync(cancellationToken);
         return destination.Length;
@@ -277,7 +277,7 @@ public sealed partial class NativeAscdPlugin
 
     private static object? PreparePropertyValue(string name, object? value)
     {
-        if (CanPreserveProperty(name, value))
+        if (CanPreserveProperty(name, value) || value is JsonElement element && AscdJsonProperties.IsRepresentable(element))
         {
             return value;
         }

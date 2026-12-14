@@ -105,7 +105,7 @@ public sealed partial class NativeAscdPlugin
             string.Join(", ", loss.Value.Examples))).ToArray();
     }
 
-    public async IAsyncEnumerable<CatalogRecord> PrepareRecordsForWriteAsync(
+    private static async IAsyncEnumerable<CatalogRecord> PrepareRecordsForWriteAsync(
         IAsyncEnumerable<CatalogRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         await foreach (var record in records.WithCancellation(cancellationToken))
@@ -118,6 +118,11 @@ public sealed partial class NativeAscdPlugin
             yield return record with { Properties = properties };
         }
     }
+
+    public Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+        IReadOnlyDictionary<string, object?>? metadata, bool allowDataLoss, CancellationToken cancellationToken = default) =>
+        WriteAsync(destinationPath, allowDataLoss ? PrepareRecordsForWriteAsync(records, cancellationToken) : records,
+            metadata, cancellationToken);
 
     public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)

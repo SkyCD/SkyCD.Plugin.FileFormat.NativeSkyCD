@@ -17,7 +17,7 @@ using SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
 public sealed partial class NativeAscdPlugin(ITranslationProvider localization) :
-    IFileReader, IFileWriterPreparation
+    IFileReader, IFileWriter
 {
     private const string StatusNameKey = "skycd.status_name";
     private const string MetadataPrefix = "# skycd.metadata ";

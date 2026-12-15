@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System.Globalization;
 using System.IO;
 using SkyCD.SDK.Localization;
@@ -9,8 +10,17 @@ internal static class LegacyAscdReaderFixture
 {
     internal static NativeAscdPlugin CreateReader(string culture = "en") => new(new CatalogTranslations(culture));
 
-    private sealed class CatalogTranslations(string culture) : ITranslationProvider
+    private sealed class CatalogTranslations(string culture) : ITranslationService
     {
+        public void RegisterCatalog(EmbeddedTranslationCatalog catalog) { }
+
+        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Capabilities.AutoTranslation.ConfiguredAutomaticTranslator>
+            ConfiguredAutomaticTranslators => [];
+
+        public System.Threading.Tasks.Task<string> DoAutomaticTranslatationAsync(string serviceId, string text,
+            string? langFrom, string langTo, System.Threading.CancellationToken cancellationToken = default) =>
+            throw new System.NotSupportedException();
+
         private static readonly EmbeddedTranslationCatalog Catalog = LoadCatalog();
 
         public string Get(string key)
@@ -38,8 +48,15 @@ internal static class LegacyAscdReaderFixture
         }
     }
 
-    private sealed class TestRegistry : ITranslationRegistry
+    private sealed class TestRegistry : ITranslationService
     {
+        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Capabilities.AutoTranslation.ConfiguredAutomaticTranslator>
+            ConfiguredAutomaticTranslators => [];
+
+        public System.Threading.Tasks.Task<string> DoAutomaticTranslatationAsync(string serviceId, string text,
+            string? langFrom, string langTo, System.Threading.CancellationToken cancellationToken = default) =>
+            throw new System.NotSupportedException();
+
         public EmbeddedTranslationCatalog? Catalog { get; private set; }
 
         public void RegisterCatalog(EmbeddedTranslationCatalog catalog) => Catalog = catalog;

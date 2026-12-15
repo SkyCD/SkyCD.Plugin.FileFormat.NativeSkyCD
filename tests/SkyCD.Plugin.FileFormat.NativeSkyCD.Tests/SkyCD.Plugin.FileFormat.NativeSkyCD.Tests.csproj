@@ -14,9 +14,7 @@
         <PackageReference Include="YamlDotNet" Version="18.1.0"/>
         <ProjectReference Include="../../src/SkyCD.Plugin.FileFormat.NativeSkyCD/SkyCD.Plugin.FileFormat.NativeSkyCD.csproj"/>
         <None Update="Fixtures/Ascd/catalog-sample.ascd" CopyToOutputDirectory="PreserveNewest"/>
-        <None Include="$(SkyCDHostRoot)/legacy/SkyCD/Samples/My Documents.ascd" Link="fixtures/my-documents.ascd"
-              Condition="Exists('$(SkyCDHostRoot)/legacy/SkyCD/Samples/My Documents.ascd')" CopyToOutputDirectory="PreserveNewest"/>
-        <None Include="$(SkyCDHostRoot)/legacy/SkyCD/Samples/ftpz.ascd" Link="fixtures/ftpz.ascd"
-              Condition="Exists('$(SkyCDHostRoot)/legacy/SkyCD/Samples/ftpz.ascd')" CopyToOutputDirectory="PreserveNewest"/>
+        <None Update="Fixtures/Ascd/my-documents.ascd" Link="fixtures/my-documents.ascd" CopyToOutputDirectory="PreserveNewest"/>
+        <None Update="Fixtures/Ascd/ftpz.ascd" Link="fixtures/ftpz.ascd" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 </Project>

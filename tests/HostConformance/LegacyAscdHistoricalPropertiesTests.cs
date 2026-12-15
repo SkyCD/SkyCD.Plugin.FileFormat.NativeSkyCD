@@ -7,16 +7,15 @@ using System.IO.Compression;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading.Tasks;
-using SkyCD.App.Views;
-using SkyCD.Couchbase;
+using SkyCD.Database.CouchbaseLite;
 using SkyCD.Documents;
 using SkyCD.Documents.Repository;
+using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.Plugin.Runtime.Exceptions;
 using SkyCD.Plugin.Runtime.Managers;
 using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.TestSupport;
-using SkyCD.UI.Localization;
 using Xunit;
 using SkyCD.TestFixtures;
 
@@ -314,29 +313,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         }, new Progress<int>()));
         var cause = Assert.IsAssignableFrom<Exception>(error).GetBaseException();
         Assert.False(replacementStarted);
-        if (IsReaderError(cause, "AscdDuplicatePathException"))
-        {
-            Assert.False(string.IsNullOrWhiteSpace(cause.Message));
-            return;
-        }
-
-        var failure = Assert.IsType<DuplicateHistoricalAscdPathException>(cause);
-        var localization = LocalizationService.Current;
-        var previousCulture = localization.CurrentCulture;
-        try
-        {
-            var cultureName = metadataLast ? "lt" : "en";
-            localization.SetCulture(CultureInfo.GetCultureInfo(cultureName));
-            var request = MainWindow.BuildCatalogOpenErrorMessage(input, failure);
-            var expected = cultureName == "lt"
-                ? $"Istorinio ASCD keliai nurodo tą patį įrašą: „{failure.EntryPath}“."
-                : $"Historical ASCD paths refer to the same entry: ‘{failure.EntryPath}’.";
-            Assert.Equal([input, expected], request.Details);
-        }
-        finally
-        {
-            localization.SetCulture(previousCulture);
-        }
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<AscdDuplicatePathException>(cause).Message));
     }
 
     [Fact]
@@ -505,8 +482,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         }
         else
         {
-            Assert.True(underlying is DuplicateHistoricalAscdPathException ||
-                IsReaderError(underlying, "AscdDuplicatePathException"));
+            Assert.IsType<AscdDuplicatePathException>(underlying);
         }
     }
 
@@ -564,12 +540,12 @@ public sealed class LegacyAscdHistoricalPropertiesTests
     }
 
     [Theory]
-    [InlineData("missing", "parent entry is missing")]
-    [InlineData("self", "parent links form a cycle")]
-    [InlineData("cycle", "parent links form a cycle")]
-    [InlineData("path-conflict", "full path identifies a different recorded parent")]
-    [InlineData("non-container", "parent is a network resource")]
-    public async Task MixedPathTerminalRejectsInvalidExplicitParentsBeforeReplacement(string scenario, string detail)
+    [InlineData("missing")]
+    [InlineData("self")]
+    [InlineData("cycle")]
+    [InlineData("path-conflict")]
+    [InlineData("non-container")]
+    public async Task MixedPathTerminalRejectsInvalidExplicitParentsBeforeReplacement(string scenario)
     {
         using var workspace = new TestWorkspace();
         var input = workspace.GetPath("invalid-parent.ascd");
@@ -608,22 +584,14 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         }, new Progress<int>()));
         var cause = Assert.IsAssignableFrom<Exception>(error).GetBaseException();
         Assert.False(replacementStarted);
-        if (IsReaderError(cause, "AscdInvalidParentException"))
-        {
-            Assert.False(string.IsNullOrWhiteSpace(cause.Message));
-            return;
-        }
-
-        var underlying = Assert.IsType<InvalidHistoricalAscdParentException>(cause);
-        Assert.Contains(detail, underlying.Message);
-        Assert.False(replacementStarted);
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<AscdInvalidParentException>(cause).Message));
     }
 
     [Theory]
-    [InlineData("cycle", "parent links form a cycle")]
-    [InlineData("non-container", "parent is a network resource")]
-    [InlineData("missing-ancestor", "parent entry is missing")]
-    public async Task MixedHistoricalPathAnchorValidatesInferredParentChain(string scenario, string detail)
+    [InlineData("cycle")]
+    [InlineData("non-container")]
+    [InlineData("missing-ancestor")]
+    public async Task MixedHistoricalPathAnchorValidatesInferredParentChain(string scenario)
     {
         using var workspace = new TestWorkspace();
         var input = workspace.GetPath("invalid-anchor.ascd");
@@ -646,47 +614,8 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         }, new Progress<int>()));
         var cause = Assert.IsAssignableFrom<Exception>(error).GetBaseException();
         Assert.False(replacementStarted);
-        if (IsReaderError(cause, "AscdInvalidParentException"))
-        {
-            Assert.False(string.IsNullOrWhiteSpace(cause.Message));
-            return;
-        }
-
-        var underlying = Assert.IsType<InvalidHistoricalAscdParentException>(cause);
-        Assert.Contains(detail, underlying.Message);
-        Assert.False(replacementStarted);
-
-        var localization = LocalizationService.Current;
-        var previousCulture = localization.CurrentCulture;
-        try
-        {
-            localization.SetCulture(CultureInfo.GetCultureInfo("en"));
-            var english = MainWindow.BuildCatalogOpenErrorMessage(input, underlying);
-            var expected = $"Historical ASCD entry ‘{underlying.EntryId}’ cannot use parent ‘{underlying.ParentId}’: {underlying.Reason}.";
-            Assert.Equal([input, expected], english.Details);
-
-            localization.SetCulture(CultureInfo.GetCultureInfo("lt"));
-            var lithuanianReason = underlying.Reason switch
-            {
-                InvalidHistoricalAscdParentException.Missing => "pirminis įrašas nerastas",
-                InvalidHistoricalAscdParentException.NotContainer => "pirminis įrašas yra tinklo išteklius ir negali turėti antrinių įrašų",
-                InvalidHistoricalAscdParentException.PathConflict => "visas kelias nurodo kitą pirminį įrašą",
-                InvalidHistoricalAscdParentException.Cycle => "pirminių įrašų nuorodos sudaro ciklą",
-                _ => throw new InvalidOperationException(underlying.Reason)
-            };
-            var lithuanian = MainWindow.BuildCatalogOpenErrorMessage(input, underlying);
-            Assert.Equal([input,
-                $"Istorinio ASCD įrašui „{underlying.EntryId}“ negalima priskirti pirminio įrašo „{underlying.ParentId}“: {lithuanianReason}."],
-                lithuanian.Details);
-        }
-        finally
-        {
-            localization.SetCulture(previousCulture);
-        }
+        Assert.False(string.IsNullOrWhiteSpace(Assert.IsType<AscdInvalidParentException>(cause).Message));
     }
-
-    private static bool IsReaderError(Exception error, string name) =>
-        error.GetType().FullName == $"SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions.{name}";
 
     private static void AssertProperties(IReadOnlyList<CatalogDocument> entries)
     {

@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -5,9 +6,9 @@ using SkyCD.SDK.Localization;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 
-internal abstract class AscdRecordParser(ITranslationProvider localization)
+internal abstract class AscdRecordParser(ITranslationService localization)
 {
-    protected ITranslationProvider Localization { get; } = localization;
+    protected ITranslationService Localization { get; } = localization;
 
     internal (Dictionary<string, object?>? Row, string? Error) Read(string line)
     {

@@ -20,9 +20,9 @@
       },
       "SkyCD.SDK": {
         "type": "Direct",
-        "requested": "[3.0.0-alpha.74, 3.0.0-alpha.74]",
-        "resolved": "3.0.0-alpha.74",
-        "contentHash": "kSJUTnOXvqhPAXzG0OO3/uQAjYun9+/T45HaL4crcViBB3u+oNKCE7QTL8uKNiwC+DE3Ik5vx5zv8bg0Lbl5ag=="
+        "requested": "[3.0.0-alpha.79, 3.0.0-alpha.79]",
+        "resolved": "3.0.0-alpha.79",
+        "contentHash": "lG4yulj1Xb5t2hjkZnNJjf9YSzbtC463Kd6xEHOS5R60C7Z36bZycYifXAwNRulSkK/pLa5H+3Sr6aj+/dGy1g=="
       },
       "xunit": {
         "type": "Direct",
@@ -108,7 +108,7 @@
       "skycd.plugin.fileformat.nativeskycd": {
         "type": "Project",
         "dependencies": {
-          "SkyCD.SDK": "[3.0.0-alpha.74, 3.0.0-alpha.74]"
+          "SkyCD.SDK": "[3.0.0-alpha.79, 3.0.0-alpha.79]"
         }
       }
     }

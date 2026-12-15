@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,7 +17,7 @@ using SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
-public sealed partial class NativeAscdPlugin(ITranslationProvider localization) :
+public sealed partial class NativeAscdPlugin(ITranslationService localization) :
     IFileReader, IFileWriter
 {
     private const string StatusNameKey = "skycd.status_name";

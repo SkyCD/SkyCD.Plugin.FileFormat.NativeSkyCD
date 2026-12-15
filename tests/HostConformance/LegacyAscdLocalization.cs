@@ -30,7 +30,10 @@ internal static class LegacyAscdLocalization
         }
 
         var factory = new DiscoveredPluginFactory(resolveTranslations: namespaceName =>
-            new ScopedTranslationProvider(localizer.ForNamespace(namespaceName)));
+        {
+            var scope = localizer.ForNamespace(namespaceName);
+            return (key => scope.Get(key), (key, arguments) => scope.Format(key, arguments));
+        });
         var plugin = factory.BuildFromAssembly(typeof(NativeAscdPlugin).Assembly);
         new PluginTranslationRegistry(localizer, NullLogger<PluginTranslationRegistry>.Instance).Refresh([plugin]);
         return plugin.Capabilities.OfType<NativeAscdPlugin>().Single();

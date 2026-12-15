@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -9,7 +10,7 @@ using SkyCD.SDK.Localization;
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 
 // Original SQL-style rows with XML properties.
-internal sealed class AscdV1RecordParser(ITranslationProvider localization) : AscdRecordParser(localization)
+internal sealed class AscdV1RecordParser(ITranslationService localization) : AscdRecordParser(localization)
 {
     internal const string Version = "1.0";
 

@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -12,7 +13,7 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 /// <summary>Converts historical path-only ASCD rows into catalog records with parent links.</summary>
 internal static class AscdPathTreeBuilder
 {
-    public static IReadOnlyList<CatalogRecord> Build(IReadOnlyList<CatalogRecord> records, ITranslationProvider localization)
+    public static IReadOnlyList<CatalogRecord> Build(IReadOnlyList<CatalogRecord> records, ITranslationService localization)
     {
         if (records.All(record => record.Name.Length > 0))
         {
@@ -149,7 +150,7 @@ internal static class AscdPathTreeBuilder
     }
 
     private static bool RegisterTerminal(Dictionary<string, bool> terminals, string identity, CatalogRecord record,
-        ITranslationProvider localization)
+        ITranslationService localization)
     {
         var hasMetadata = record.Properties.Count > 0 || !string.IsNullOrWhiteSpace(record.Id) ||
             record.ParentId is not null || record.Status is not null || record.ContentsState != CatalogRecordContentsState.Known;
@@ -167,7 +168,7 @@ internal static class AscdPathTreeBuilder
     }
 
     private static void ValidateParents(IReadOnlyList<CatalogRecord> records, IEnumerable<string> terminalIds,
-        ITranslationProvider localization)
+        ITranslationService localization)
     {
         var byId = new Dictionary<string, CatalogRecord>(StringComparer.Ordinal);
         foreach (var record in records)

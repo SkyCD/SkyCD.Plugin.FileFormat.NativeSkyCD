@@ -30,22 +30,40 @@ installed, `.ascd` files show up in SkyCD's Open dialog and in the list of forma
 The same package is published to the SkyCD GitHub Packages feed; the marketplace feed lists every
 released version, so the marketplace route is the simplest one.
 
-## Usage
+## Opening a catalog
 
-1. After installing, open **Options → Plugins → Installed & Marketplace** and confirm that
-   *Native SkyCD Format* is enabled.
-2. Choose **File → Open** (`Ctrl+O`). The file type filter now offers *SkyCD Advanced Format*
-   with the `.ascd` extension; pick a catalog such as `My Music.ascd`.
-3. The entries appear in the usual SkyCD browser and details grid: folders, media, files and
-   network resources with their names, sizes and properties. Folders expand like any other catalog.
-4. Edit the catalog, then choose **File → Save as** (`F12`) and keep the *SkyCD Advanced Format*
-   type. SkyCD suggests `catalog.ascd` and writes it in format 2.0.
-5. Before saving, SkyCD reports any entry property that an older SkyCD reader could not understand,
-   so you know what the saved file will not carry back.
+Choose **File → Open...** (`Ctrl+O`), set the file type list to **SkyCD Advanced Format** and pick
+a catalog such as `My Music.ascd`. To write a catalog back, choose **File → Save as...** (`F12`)
+and keep the **SkyCD Advanced Format** type.
 
-Opening a format 1.0 catalog converts its historical entry kinds (folder, media, network resource)
-and its property values into the current catalog model. If a value cannot be represented without
-losing data, SkyCD tells you the line number and the property instead of guessing.
+## What this plugin supports
+
+Opening an `.ascd` catalog:
+
+- **Format versions**: format 1.0 and 2.0 files open. Opening a format 1.0 catalog converts its
+  historical entry kinds (folder, media, network resource) and its property values into the current
+  catalog model.
+- **Entries**: folders, files, media (discs), network folders and network resources, each with the
+  name, size, parent, status and custom properties recorded in the file. Entries that store only a
+  full path are rebuilt into the folder tree they describe.
+- **Catalog metadata**: tag and location definitions ride in an optional metadata line, and the
+  plugin loads them with the catalog.
+- **Broken files**: a file that cannot be read produces an error message instead of a half imported
+  catalog. When an entry or property is at fault, the error names the line involved.
+
+Saving an `.ascd` catalog:
+
+- SkyCD writes format 2.0: every entry with its name, path, kind, parent, size, status and
+  properties stored as JSON, plus the catalog metadata line.
+- Before the file is written, SkyCD reports entry properties the format cannot store unchanged and
+  property names that an older SkyCD reader could confuse with another property, so you know what
+  the saved file will not carry back.
+
+Not supported:
+
+- **Other format versions**: a file whose header names a version other than 1.0 or 2.0 is rejected.
+- **Property values outside JSON**: a value the format cannot store as JSON is saved as plain text
+  and listed in the save warning.
 
 ## Contributing
 

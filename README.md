@@ -36,7 +36,7 @@ released version, so the marketplace route is the simplest one.
    *Native SkyCD Format* is enabled.
 2. Choose **File → Open** (`Ctrl+O`). The file type filter now offers *SkyCD Advanced Format*
    with the `.ascd` extension; pick a catalog such as `My Music.ascd`.
-3. The entries appear in the usual SkyCD browser and details grid — folders, media, files and
+3. The entries appear in the usual SkyCD browser and details grid: folders, media, files and
    network resources with their names, sizes and properties. Folders expand like any other catalog.
 4. Edit the catalog, then choose **File → Save as** (`F12`) and keep the *SkyCD Advanced Format*
    type. SkyCD suggests `catalog.ascd` and writes it in format 2.0.

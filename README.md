@@ -11,8 +11,6 @@ those files, including catalogs written by older SkyCD versions (format 1.0 and 
 catalog back in format 2.0, where each entry's properties are stored as JSON. Once the plugin is
 installed, `.ascd` files show up in SkyCD's Open dialog and in the list of formats you can save to.
 
-![SkyCD Options window with the Native SkyCD Format plugin loaded](.github/images/SkyCD.Plugin.FileFormat.NativeSkyCD-options.png)
-
 ## Installation
 
 ### From the SkyCD marketplace (recommended)

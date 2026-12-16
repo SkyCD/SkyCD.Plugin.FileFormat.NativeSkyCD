@@ -24,7 +24,7 @@ jobs:
     uses: SkyCD/marketplace-feed-action/.github/workflows/publish.yml@main
     with:
       publish: true
-      min-host-version: '3.0.2'
+      min-host-version: '3.0.0''
       min-host-version-since: '3.0.8'
       display-name: Native SkyCD Format
       max-host-version: '3.2147483647.2147483647.2147483647'

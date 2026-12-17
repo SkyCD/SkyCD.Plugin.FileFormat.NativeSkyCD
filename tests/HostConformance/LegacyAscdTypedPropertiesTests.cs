@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -86,8 +87,8 @@ public sealed class LegacyAscdTypedPropertiesTests
             (_, exception) => throw exception).ForPlugin("writer-test").ReadDocumentsAsync().ToArrayAsync();
         var partPath = workspace.GetPath("catalog-part.ascd");
         var writer = host.FileFormats.GetWriter(FormatId);
-        Assert.Empty(await writer.AssessDataLossAsync(Path.GetFileName(partPath), entries.ToAsyncEnumerable()));
-        await writer.WriteAsync(partPath, entries.ToAsyncEnumerable());
+        Assert.Empty(await writer.AssessDataLossAsync(Path.GetFileName(partPath), new InMemoryCatalogRepository(entries)));
+        await writer.WriteAsync(partPath, new InMemoryCatalogRepository(entries));
         var fromPart = Assert.Single(await Load(partPath, []));
         Assert.Null(fromPart.Status);
         Assert.Equal("Archived", fromPart.UnresolvedAscdStatus);
@@ -232,7 +233,7 @@ public sealed class LegacyAscdTypedPropertiesTests
             (_, exception) => throw exception).ForPlugin("writer-test").ReadDocumentsAsync().ToArrayAsync();
         var partPath = workspace.GetPath("catalog-part.ascd");
         var writer = host.FileFormats.GetWriter(FormatId);
-        await writer.WriteAsync(partPath, entries.ToAsyncEnumerable());
+        await writer.WriteAsync(partPath, new InMemoryCatalogRepository(entries));
         var reopened = Assert.Single(await LoadEntriesAsync(formats, partPath));
         Assert.Equal("custom value", reopened.Properties["StatusName"]);
     }
@@ -275,7 +276,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         foreach (var entry in entries)
         {
             var warning = Assert.Single(await writer.AssessDataLossAsync(
-                entry.Id + ".ascd", new[] { entry }.ToAsyncEnumerable()));
+                entry.Id + ".ascd", new InMemoryCatalogRepository(new[] { entry })));
             Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "Artwork", warning.Name);
             Assert.Equal(1, warning.AffectedCount);
         }
@@ -285,7 +286,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         foreach (var entry in entries)
         {
             var path = Path.Combine(output, entry.Id + ".ascd");
-            await writer.WriteAsync(path, new[] { entry }.ToAsyncEnumerable());
+            await writer.WriteAsync(path, new InMemoryCatalogRepository(new[] { entry }));
             var reopened = Assert.Single(await LoadEntriesAsync(formats, path));
             Assert.IsType<string>(reopened.Properties["Artwork"]);
             Assert.Equal("Keep this note", reopened.Properties["Note"]);
@@ -407,7 +408,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         {
             Properties = new Dictionary<string, object?> { ["Year"] = 2026L }
         };
-        await formats.WriteCatalogFileAsync(FormatId, path, new[] { record }.ToAsyncEnumerable());
+        await formats.WriteCatalogFileAsync(FormatId, path, new InMemoryCatalogRepository(new[] { record }));
         var import = await CatalogFileImport.ReadAsync(formats.ReadCatalog(path, FormatId), System.Threading.CancellationToken.None);
         Assert.Equal(2026L, Assert.IsType<JsonElement>(Assert.Single(import.Records).Properties["Year"]).GetInt64());
         var reopened = Assert.Single(await LoadEntriesAsync(formats, path));

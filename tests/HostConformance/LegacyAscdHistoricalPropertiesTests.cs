@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.Presentation.Catalog;
 using System;
 using System.Collections.Generic;
@@ -341,7 +342,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
             Status = "wrapper",
             Properties = new Dictionary<string, object?> { ["StatusName"] = "custom" }
         };
-        await formats.WriteCatalogFileAsync("legacy-ascd", output, new[] { record }.ToAsyncEnumerable());
+        await formats.WriteCatalogFileAsync("legacy-ascd", output, new InMemoryCatalogRepository(new[] { record }));
         var documents = await new CatalogLoadService(formats).LoadAsync(output,
             (payload, _) => CatalogImportTests.Extract(payload!), new Progress<int>());
         Assert.Equal("custom", Assert.Single(documents).Properties["StatusName"]);
@@ -363,11 +364,11 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         };
         IFileWriter writer = LegacyAscdReaderFixture.CreateReader();
         var records = new[] { record };
-        var warning = Assert.Single(await writer.AssessDataLossAsync(target, records.ToAsyncEnumerable()),
+        var warning = Assert.Single(await writer.AssessDataLossAsync(target, new InMemoryCatalogRepository(records)),
             item => item.AffectedCount > 0);
         Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "value", warning.Name);
 
-        await writer.WriteAsync(target, records.ToAsyncEnumerable());
+        await writer.WriteAsync(target, new InMemoryCatalogRepository(records));
         var restored = Assert.Single(await ((IFileReader)writer).ReadAsync(target).Records.ToArrayAsync());
         Assert.Equal(properties, restored.Properties["value"]);
     }
@@ -386,7 +387,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
                 ["empty"] = null
             }
         };
-        await formats.WriteCatalogFileAsync("legacy-ascd", target, new[] { record }.ToAsyncEnumerable());
+        await formats.WriteCatalogFileAsync("legacy-ascd", target, new InMemoryCatalogRepository(new[] { record }));
         var documents = await new CatalogLoadService(formats).LoadAsync(target,
             (payload, _) => CatalogImportTests.Extract(payload!), new Progress<int>());
         var properties = Assert.Single(documents).Properties;
@@ -415,7 +416,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
     }
 
     private static Task RewriteAsync(FileFormatManager formats, string path, CatalogFileImport payload) =>
-        formats.WriteCatalogFileAsync("legacy-ascd", path, payload.Records.ToAsyncEnumerable(),
+        formats.WriteCatalogFileAsync("legacy-ascd", path, new InMemoryCatalogRepository(payload.Records),
             payload.Sections.ToDictionary(section => section.Key, section => (object?)section.Value));
 
     [Theory]

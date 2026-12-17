@@ -72,7 +72,7 @@ Not supported:
 - Development setup: the current .NET SDK; check out [SkyCD](https://github.com/SkyCD/SkyCD) at `main`
   under `.host/SkyCD` (or point the MSBuild property `SkyCDHostRoot` at that checkout);
   restore requires access to the SkyCD GitHub Packages feed.
-- Build and test: `dotnet build SkyCD.slnx -c Release` and `dotnet test SkyCD.slnx -c Release --no-build`.
+- Build and test: `dotnet build SkyCD.Plugin.FileFormat.NativeSkyCD.slnx -c Release` and `dotnet test SkyCD.Plugin.FileFormat.NativeSkyCD.slnx -c Release --no-build`.
 
 The current project builds with the current .NET SDK and uses the published SkyCD SDK. The original Visual Basic
 implementation remains available in the repository history and the historical releases.

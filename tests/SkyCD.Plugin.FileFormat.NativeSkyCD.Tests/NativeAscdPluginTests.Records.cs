@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
 using System.Collections.Generic;
@@ -28,7 +29,7 @@ public partial class NativeAscdPluginTests
         };
         var writer = LegacyAscdReaderFixture.CreateReader();
 
-        var losses = (await writer.AssessDataLossAsync("catalog.ascd", records.ToAsyncEnumerable()))
+        var losses = (await writer.AssessDataLossAsync("catalog.ascd", new InMemoryCatalogRepository(records)))
             .Where(item => item.AffectedCount > 0);
 
         Assert.Collection(losses, collision =>
@@ -58,10 +59,10 @@ public partial class NativeAscdPluginTests
         var plugin = LegacyAscdReaderFixture.CreateReader();
         var records = new[] { record };
 
-        var loss = Assert.Single(await plugin.AssessDataLossAsync(files.Output, records.ToAsyncEnumerable()), item => item.AffectedCount > 0);
+        var loss = Assert.Single(await plugin.AssessDataLossAsync(files.Output, new InMemoryCatalogRepository(records)), item => item.AffectedCount > 0);
         Assert.Equal(SkyCD.SDK.Capabilities.FileFormats.FileFormatDataLossFields.PropertyKeyPrefix + "invalid", loss.Name);
 
-        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        await plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records));
         var restored = Assert.Single(await plugin.ReadAsync(files.Output).Records.ToArrayAsync());
         Assert.Equal("NaN", restored.Properties["invalid"]);
         Assert.Equal(4, Assert.IsType<JsonElement>(restored.Properties["valid"]).GetProperty("Stars").GetInt32());
@@ -163,7 +164,7 @@ public partial class NativeAscdPluginTests
         var plugin = LegacyAscdReaderFixture.CreateReader();
         var records = await ReadRecordsAsync(files.WriteSource(text));
 
-        await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable());
+        await plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records));
 
         var decoded = await ReadRecordsAsync(files.Output);
         Assert.Equal(records.Select(record => (record.Id, record.Name, record.ParentId, record.Path, record.Kind, record.Size)),
@@ -289,7 +290,7 @@ public partial class NativeAscdPluginTests
         };
         var plugin = LegacyAscdReaderFixture.CreateReader();
         using var files = new TestFiles();
-        var size = await plugin.WriteAsync(files.Output, records.ToAsyncEnumerable(), metadata);
+        var size = await plugin.WriteAsync(files.Output, new InMemoryCatalogRepository(records), metadata);
         Assert.Equal(new FileInfo(files.Output).Length, size);
 
         var (restored, restoredMetadata) = plugin.ReadAsync(files.Output);

@@ -1,3 +1,4 @@
+using SkyCD.SDK.Services;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Export;
 using SkyCD.SDK.Properties;
 using System;
@@ -74,8 +75,9 @@ public sealed partial class NativeAscdPlugin
     }
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        IAsyncEnumerable<CatalogRecord> records, CancellationToken cancellationToken = default)
+        ICatalogReadRepository catalog, CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         var olderReaders = new OlderReaderPropertyNameAssessment();
         var losses = new Dictionary<string, (int Count, List<string> Examples)>(StringComparer.OrdinalIgnoreCase);
         await foreach (var record in records.WithCancellation(cancellationToken))
@@ -129,9 +131,10 @@ public sealed partial class NativeAscdPlugin
         }
     }
 
-    public async Task<long> WriteAsync(string destinationPath, IAsyncEnumerable<CatalogRecord> records,
+    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
         IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
     {
+        var records = catalog.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var wireMetadata = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var (name, value) in metadata?.AsEnumerable() ?? [])

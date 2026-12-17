@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
 using System.Collections.Generic;
@@ -269,7 +270,7 @@ public partial class NativeAscdPluginTests
     }
 
     private static Task<long> WriteRecordsAsync(string path, params CatalogRecord[] records) =>
-        LegacyAscdReaderFixture.CreateReader().WriteAsync(path, records.ToAsyncEnumerable());
+        LegacyAscdReaderFixture.CreateReader().WriteAsync(path, new InMemoryCatalogRepository(records));
 
     private sealed class TestFiles : IDisposable
     {

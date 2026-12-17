@@ -13,6 +13,7 @@ using SkyCD.Documents;
 using SkyCD.Documents.Repository;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.Plugin.Runtime.Exceptions;
+using SkyCD.Core.Catalog.Exceptions;
 using SkyCD.Plugin.Runtime.Managers;
 using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;

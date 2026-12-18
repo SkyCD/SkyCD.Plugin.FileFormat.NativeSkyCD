@@ -426,7 +426,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         var record = new CatalogRecord("year", "Year", CatalogRecordKind.File)
         {
-            Properties = new Dictionary<string, object?> { ["Year"] = 2026L }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Year"] = 2026L }
         };
         await formats.WriteCatalogFileAsync(FormatId, path, new InMemoryCatalogRepository(new[] { record }));
         var import = await CatalogFileImport.ReadAsync(formats.ReadCatalog(path, FormatId), System.Threading.CancellationToken.None);

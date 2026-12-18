@@ -341,7 +341,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var record = new CatalogRecord("ordinary", "Ordinary row", CatalogRecordKind.File)
         {
             Status = "wrapper",
-            Properties = new Dictionary<string, object?> { ["StatusName"] = "custom" }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["StatusName"] = "custom" }
         };
         await formats.WriteCatalogFileAsync("legacy-ascd", output, new InMemoryCatalogRepository(new[] { record }));
         var documents = await new CatalogLoadService(formats).LoadAsync(output,
@@ -361,7 +361,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var target = workspace.GetPath("direct.ascd");
         var record = new CatalogRecord("direct", "Direct input", CatalogRecordKind.File)
         {
-            Properties = new Dictionary<string, object?> { ["value"] = source.RootElement }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["value"] = source.RootElement }
         };
         IFileWriter writer = LegacyAscdReaderFixture.CreateReader();
         var records = new[] { record };
@@ -382,7 +382,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         var record = new CatalogRecord("direct", "Direct input", CatalogRecordKind.File)
         {
-            Properties = new Dictionary<string, object?>
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
                 ["nested"] = new Dictionary<string, object?> { ["I"] = 1L, ["i"] = 2L },
                 ["empty"] = null

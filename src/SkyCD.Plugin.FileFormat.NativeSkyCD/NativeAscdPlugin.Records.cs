@@ -225,21 +225,6 @@ public sealed partial class NativeAscdPlugin
 
     private static object? ReadRecordProperty(string key, JsonElement value)
     {
-        if (key == KnownPropertyKeys.ItemLocation)
-        {
-            if (value.ValueKind != JsonValueKind.Object)
-                return null;
-
-            try
-            {
-                return value.Deserialize<ItemLocation>(JsonSerializerOptions.Web);
-            }
-            catch (JsonException)
-            {
-                return null;
-            }
-        }
-
         return value.ValueKind switch
         {
             JsonValueKind.Null => null,
@@ -279,7 +264,6 @@ public sealed partial class NativeAscdPlugin
     }
 
     private static bool CanPreserveProperty(string name, object? value) =>
-        (name == KnownPropertyKeys.ItemLocation && value is ItemLocation) ||
         LegacyAscdPropertyValueCodec.CanPreserveJson(name, value);
 
     private static object? PreparePropertyValue(string name, object? value)

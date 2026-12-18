@@ -226,17 +226,25 @@ public partial class NativeAscdPluginTests
     }
 
     [Fact]
-    public async Task ReadWriteReadAsync_MaterializesItemLocation()
+    public async Task ReadWriteReadAsync_PreservesItemLocationJsonObject()
     {
-        var location = new ItemLocation { SourceId = "rack-1", Name = "Archive", Latitude = 54 };
+        using var value = JsonDocument.Parse("""
+            {"sourceId":"rack-1","name":"Archive","latitude":54}
+            """);
         var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.ItemLocation] = location }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            {
+                ["skycd.item_location"] = value.RootElement.Clone()
+            }
         };
 
         var reopened = await RoundTripAsync(record);
 
-        Assert.Equal(location, Assert.IsType<ItemLocation>(reopened.Properties[KnownPropertyKeys.ItemLocation]));
+        var location = Assert.IsType<JsonElement>(reopened.Properties["skycd.item_location"]);
+        Assert.Equal("rack-1", location.GetProperty("sourceId").GetString());
+        Assert.Equal("Archive", location.GetProperty("name").GetString());
+        Assert.Equal(54, location.GetProperty("latitude").GetInt32());
     }
 
     [Theory]
@@ -244,17 +252,32 @@ public partial class NativeAscdPluginTests
     [InlineData("\"not a location\"")]
     [InlineData("[]")]
     [InlineData("""{"latitude":"unknown"}""")]
-    public async Task ReadWriteReadAsync_MalformedOrNullItemLocationBecomesNull(string json)
+    public async Task ReadWriteReadAsync_PreservesMalformedItemLocationValues(string json)
     {
         using var value = JsonDocument.Parse(json);
         var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.ItemLocation] = value.RootElement }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            {
+                ["skycd.item_location"] = value.RootElement.Clone()
+            }
         };
 
         var reopened = await RoundTripAsync(record);
 
-        Assert.Null(reopened.Properties[KnownPropertyKeys.ItemLocation]);
+        Assert.True(reopened.Properties.TryGetValue("skycd.item_location", out var restored));
+        switch (value.RootElement.ValueKind)
+        {
+            case JsonValueKind.Null:
+                Assert.Null(restored);
+                break;
+            case JsonValueKind.String:
+                Assert.Equal(value.RootElement.GetString(), restored);
+                break;
+            default:
+                Assert.Equal(value.RootElement.GetRawText(), Assert.IsType<JsonElement>(restored).GetRawText());
+                break;
+        }
     }
 
     private static async Task<CatalogRecord> RoundTripAsync(CatalogRecord record)

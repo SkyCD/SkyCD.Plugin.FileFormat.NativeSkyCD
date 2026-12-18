@@ -127,7 +127,7 @@ public sealed partial class NativeAscdPlugin
                 .Where(property => LegacyAscdPropertyValueCodec.IsJsonPropertyName(property.Key))
                 .ToDictionary(property => property.Key,
                     property => PreparePropertyValue(property.Key, property.Value), StringComparer.Ordinal);
-            yield return record with { Properties = properties };
+            yield return record with { Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties) };
         }
     }
 
@@ -200,7 +200,7 @@ public sealed partial class NativeAscdPlugin
                 ? contentsState : CatalogRecordContentsState.Known,
             Status = status.Length == 0 ? null : status,
             SourceType = properties.GetValueOrDefault(SourceTypeKey) as string,
-            Properties = properties
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
         };
     }
 

@@ -231,7 +231,7 @@ public partial class NativeAscdPluginTests
         var location = new ItemLocation { SourceId = "rack-1", Name = "Archive", Latitude = 54 };
         var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
         {
-            Properties = new Dictionary<string, object?> { [KnownPropertyKeys.ItemLocation] = location }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.ItemLocation] = location }
         };
 
         var reopened = await RoundTripAsync(record);
@@ -249,7 +249,7 @@ public partial class NativeAscdPluginTests
         using var value = JsonDocument.Parse(json);
         var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
         {
-            Properties = new Dictionary<string, object?> { [KnownPropertyKeys.ItemLocation] = value.RootElement }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.ItemLocation] = value.RootElement }
         };
 
         var reopened = await RoundTripAsync(record);

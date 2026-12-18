@@ -20,11 +20,11 @@ public partial class NativeAscdPluginTests
         {
             new CatalogRecord("unchecked", "Unchecked", CatalogRecordKind.File)
             {
-                Properties = Enumerable.Range(0, 1024).ToDictionary(index => $"Property {index}", index => (object?)index)
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection(Enumerable.Range(0, 1024).ToDictionary(index => $"Property {index}", index => (object?)index))
             },
             new CatalogRecord("known", "Known", CatalogRecordKind.File)
             {
-                Properties = new Dictionary<string, object?> { ["Rating"] = 3, ["rating"] = 4 }
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
             }
         };
         var writer = LegacyAscdReaderFixture.CreateReader();
@@ -50,7 +50,7 @@ public partial class NativeAscdPluginTests
         using var files = new TestFiles();
         var record = new CatalogRecord("root", "Root", CatalogRecordKind.Folder)
         {
-            Properties = new Dictionary<string, object?>
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
                 ["invalid"] = double.NaN,
                 ["valid"] = new Dictionary<string, object?> { ["Stars"] = 4 }
@@ -272,7 +272,7 @@ public partial class NativeAscdPluginTests
                 ContentsState = CatalogRecordContentsState.NotScanned,
                 UnresolvedStatusName = "Review",
                 SourceType = "test.capture",
-                Properties = new Dictionary<string, object?>(StringComparer.Ordinal)
+                Properties = new SkyCD.SDK.Properties.PropertiesCollection(StringComparer.Ordinal)
                 {
                     ["Serial number"] = envelope,
                     ["Rating"] = new Dictionary<string, object?> { ["Stars"] = 4 },

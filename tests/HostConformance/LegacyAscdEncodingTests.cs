@@ -20,7 +20,7 @@ namespace SkyCD.App.Tests;
 
 public sealed class LegacyAscdEncodingTests
 {
-    private const string FormatId = "legacy-ascd";
+    private const string FormatId = "advanced-skycd";
     private const string Header = "# format: skycd-nf 1.0\n";
     private const string Error = "ASCD contains invalid text for its Unicode encoding.";
 
@@ -31,7 +31,7 @@ public sealed class LegacyAscdEncodingTests
         var path = workspace.GetPath("invalid.ascd");
         await WriteCompressedAsync(path, InvalidUtf8("json"));
         var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            LegacyAscdLocalization.CreateReader("lt-LT").ReadAsync(path).Records.ToArrayAsync().AsTask());
+            LegacyAscdLocalization.ReadRecordsAsync(LegacyAscdLocalization.CreateReader("lt-LT"), path));
         Assert.Equal("ASCD faile yra netinkamas Unikodo koduotės tekstas.", error.Message);
     }
 
@@ -70,7 +70,7 @@ public sealed class LegacyAscdEncodingTests
         var path = workspace.GetPath("invalid.ascd");
         await WriteCompressedAsync(path, InvalidUtf8(scenario));
         var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            LegacyAscdReaderFixture.CreateReader().ReadAsync(path).Records.ToArrayAsync().AsTask());
+            LegacyAscdLocalization.ReadRecordsAsync(LegacyAscdReaderFixture.CreateReader(), path));
         Assert.Equal(Error, error.Message);
     }
 
@@ -96,7 +96,7 @@ public sealed class LegacyAscdEncodingTests
         await WriteCompressedAsync(path, [.. encoding.GetPreamble(),
             .. encoding.GetBytes(Header + JsonRow + "\n"), .. invalid, .. encoding.GetBytes("\n")]);
         var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
-            LegacyAscdReaderFixture.CreateReader().ReadAsync(path).Records.ToArrayAsync().AsTask());
+            LegacyAscdLocalization.ReadRecordsAsync(LegacyAscdReaderFixture.CreateReader(), path));
         Assert.Equal(Error, error.Message);
     }
 
@@ -109,7 +109,7 @@ public sealed class LegacyAscdEncodingTests
         using var workspace = new TestWorkspace();
         var path = workspace.GetPath("unterminated.ascd");
         await WriteCompressedAsync(path, [.. encoding.GetPreamble(), .. encoding.GetBytes(Header + JsonRow)]);
-        var item = await LegacyAscdReaderFixture.CreateReader().ReadAsync(path).Records.SingleAsync();
+        var item = Assert.Single(await LegacyAscdLocalization.ReadRecordsAsync(LegacyAscdReaderFixture.CreateReader(), path));
         Assert.Equal("Žąsis 😀", item.Name);
         using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
     }

@@ -1,4 +1,3 @@
-using SkyCD.Testing;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
 using System.Collections.Generic;
@@ -8,6 +7,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.SDK.Properties;
 using Xunit;
@@ -23,7 +23,7 @@ public partial class NativeAscdPluginTests
         var records = await ReadRecordsAsync(path);
 
         Assert.Equal(2, records.Length);
-        Assert.Contains(records, record => record.Id == "1" && record.Kind == CatalogRecordKind.Folder);
+        Assert.Contains(records, record => record.Id == "1" && record.Kind == CatalogItemKind.Folder);
         Assert.Contains(records, record => record.Id == "2" && record.Size == 6);
     }
 
@@ -56,17 +56,17 @@ public partial class NativeAscdPluginTests
     [Fact]
     public async Task WriteAndReadAsync_PreservesChildCountAndContentsState()
     {
-        var record = new CatalogRecord("archive", "Bundle.zip", CatalogRecordKind.File)
+        var record = new CatalogItem("archive", "Bundle.zip", CatalogItemKind.File)
         {
             Size = 200,
             ChildrenCount = 3,
-            ContentsState = CatalogRecordContentsState.Incomplete
+            ContentsState = CatalogItemContentsState.Incomplete
         };
         var reopened = await RoundTripAsync(record);
 
         Assert.Equal(3, reopened.ChildrenCount);
         Assert.Equal(200, reopened.Size);
-        Assert.Equal(CatalogRecordContentsState.Incomplete, reopened.ContentsState);
+        Assert.Equal(CatalogItemContentsState.Incomplete, reopened.ContentsState);
     }
 
     [Theory]
@@ -122,7 +122,7 @@ public partial class NativeAscdPluginTests
     public async Task WriteAsync_EmitsJsonDocumentLines()
     {
         using var files = new TestFiles();
-        var size = await WriteRecordsAsync(files.Output, new CatalogRecord("1", "Root", CatalogRecordKind.Folder));
+        var size = await WriteRecordsAsync(files.Output, new CatalogItem("1", "Root", CatalogItemKind.Folder));
         await using var target = File.OpenRead(files.Output);
         Assert.Equal(target.Length, size);
 
@@ -141,7 +141,7 @@ public partial class NativeAscdPluginTests
         using var files = new TestFiles();
         await File.WriteAllTextAsync(files.Output, "existing");
         await Assert.ThrowsAsync<IOException>(() =>
-            WriteRecordsAsync(files.Output, new CatalogRecord("1", "Root", CatalogRecordKind.Folder)));
+            WriteRecordsAsync(files.Output, new CatalogItem("1", "Root", CatalogItemKind.Folder)));
 
         Assert.Equal("existing", await File.ReadAllTextAsync(files.Output));
     }
@@ -205,14 +205,14 @@ public partial class NativeAscdPluginTests
     }
 
     [Theory]
-    [InlineData("scdCDDisk", CatalogRecordKind.Media)]
-    [InlineData("SCDCDDISK", CatalogRecordKind.Media)]
-    [InlineData("scdMedia", CatalogRecordKind.Media)]
-    [InlineData("scdNetworkRecource", CatalogRecordKind.NetworkFolder)]
-    [InlineData("scdNetworkFolder", CatalogRecordKind.NetworkFolder)]
-    [InlineData("scdNetworkResource", CatalogRecordKind.NetworkResource)]
-    [InlineData("scdFile", CatalogRecordKind.File)]
-    public async Task ReadWriteReadAsync_PreservesLegacyNodeKinds(string legacyType, CatalogRecordKind expected)
+    [InlineData("scdCDDisk", CatalogItemKind.Media)]
+    [InlineData("SCDCDDISK", CatalogItemKind.Media)]
+    [InlineData("scdMedia", CatalogItemKind.Media)]
+    [InlineData("scdNetworkRecource", CatalogItemKind.NetworkFolder)]
+    [InlineData("scdNetworkFolder", CatalogItemKind.NetworkFolder)]
+    [InlineData("scdNetworkResource", CatalogItemKind.NetworkResource)]
+    [InlineData("scdFile", CatalogItemKind.File)]
+    public async Task ReadWriteReadAsync_PreservesLegacyNodeKinds(string legacyType, CatalogItemKind expected)
     {
         using var files = new TestFiles();
         var source = files.WriteSource($"""
@@ -226,17 +226,67 @@ public partial class NativeAscdPluginTests
     }
 
     [Fact]
-    public async Task ReadWriteReadAsync_MaterializesItemLocation()
+    public async Task ReadWriteReadAsync_PreservesItemLocationJsonObject()
     {
-        var location = new ItemLocation { SourceId = "rack-1", Name = "Archive", Latitude = 54 };
-        var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
+        using var value = JsonDocument.Parse("""
+            {"sourceId":"rack-1","name":"Archive","latitude":54}
+            """);
+        var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.ItemLocation] = location }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            {
+                ["skycd.item_location"] = value.RootElement.Clone()
+            }
         };
 
         var reopened = await RoundTripAsync(record);
 
-        Assert.Equal(location, Assert.IsType<ItemLocation>(reopened.Properties[KnownPropertyKeys.ItemLocation]));
+        var location = Assert.IsType<JsonElement>(reopened.Properties["skycd.item_location"]);
+        Assert.Equal("rack-1", location.GetProperty("sourceId").GetString());
+        Assert.Equal("Archive", location.GetProperty("name").GetString());
+        Assert.Equal(54, location.GetProperty("latitude").GetInt32());
+    }
+
+    [Fact]
+    public async Task ReadWriteReadAsync_PreservesCatalogLocationDefinitionsAndItemReferences()
+    {
+        using var files = new TestFiles();
+        using var definitions = JsonDocument.Parse("""
+            [{"id":"rack-1","name":"Archive","isGeographic":false,"floor":"2"}]
+            """);
+        var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
+        {
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            {
+                ["LocationId"] = "rack-1"
+            }
+        };
+        using var catalog = new TestCatalog([record]);
+        catalog.Properties["locationDefinitions"] = definitions.RootElement.Clone();
+        var plugin = LegacyAscdReaderFixture.CreateReader();
+
+        await plugin.WriteAsync(files.Output, catalog);
+
+        await using (var target = File.OpenRead(files.Output))
+        using (var decompressed = new DeflateStream(target, CompressionMode.Decompress))
+        using (var reader = new StreamReader(decompressed))
+        {
+            var lines = (await reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => line.TrimEnd('\r')).ToArray();
+            Assert.Contains("\"locationDefinitions\":[{\"id\":\"rack-1\"", lines[1], StringComparison.Ordinal);
+            Assert.Contains("\"LocationId\":\"rack-1\"", lines[2], StringComparison.Ordinal);
+            Assert.DoesNotContain("skycd.item_location", lines[2], StringComparison.Ordinal);
+        }
+
+        using var restored = new TestCatalog();
+        await plugin.ReadAsync(files.Output, restored);
+
+        var locationDefinitions = Assert.IsType<JsonElement>(restored.Properties["locationDefinitions"]);
+        var definition = Assert.Single(locationDefinitions.EnumerateArray());
+        Assert.Equal("rack-1", definition.GetProperty("id").GetString());
+        Assert.Equal("Archive", definition.GetProperty("name").GetString());
+        var reopened = Assert.Single(restored.Items);
+        Assert.Equal("rack-1", Assert.IsType<string>(reopened.Properties["LocationId"]));
     }
 
     [Theory]
@@ -244,33 +294,56 @@ public partial class NativeAscdPluginTests
     [InlineData("\"not a location\"")]
     [InlineData("[]")]
     [InlineData("""{"latitude":"unknown"}""")]
-    public async Task ReadWriteReadAsync_MalformedOrNullItemLocationBecomesNull(string json)
+    public async Task ReadWriteReadAsync_PreservesMalformedItemLocationValues(string json)
     {
         using var value = JsonDocument.Parse(json);
-        var record = new CatalogRecord("entry", "Entry", CatalogRecordKind.Media)
+        var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { [KnownPropertyKeys.ItemLocation] = value.RootElement }
+            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            {
+                ["skycd.item_location"] = value.RootElement.Clone()
+            }
         };
 
         var reopened = await RoundTripAsync(record);
 
-        Assert.Null(reopened.Properties[KnownPropertyKeys.ItemLocation]);
+        Assert.True(reopened.Properties.TryGetValue("skycd.item_location", out var restored));
+        switch (value.RootElement.ValueKind)
+        {
+            case JsonValueKind.Null:
+                Assert.Null(restored);
+                break;
+            case JsonValueKind.String:
+                Assert.Equal(value.RootElement.GetString(), restored);
+                break;
+            default:
+                Assert.Equal(value.RootElement.GetRawText(), Assert.IsType<JsonElement>(restored).GetRawText());
+                break;
+        }
     }
 
-    private static async Task<CatalogRecord> RoundTripAsync(CatalogRecord record)
+    private static async Task<CatalogItem> RoundTripAsync(CatalogItem record)
     {
         using var files = new TestFiles();
         await WriteRecordsAsync(files.Output, record);
         return Assert.Single(await ReadRecordsAsync(files.Output));
     }
 
-    private static async Task<CatalogRecord[]> ReadRecordsAsync(string path)
+    private static async Task<TestCatalog> ReadCatalogAsync(string path)
     {
-        return await LegacyAscdReaderFixture.CreateReader().ReadAsync(path).Records.ToArrayAsync();
+        var catalog = new TestCatalog();
+        await LegacyAscdReaderFixture.CreateReader().ReadAsync(path, catalog);
+        return catalog;
     }
 
-    private static Task<long> WriteRecordsAsync(string path, params CatalogRecord[] records) =>
-        LegacyAscdReaderFixture.CreateReader().WriteAsync(path, new InMemoryCatalogRepository(records));
+    private static async Task<CatalogItem[]> ReadRecordsAsync(string path)
+    {
+        using var catalog = await ReadCatalogAsync(path);
+        return [.. catalog.Items];
+    }
+
+    private static Task<long> WriteRecordsAsync(string path, params CatalogItem[] records) =>
+        LegacyAscdReaderFixture.CreateReader().WriteAsync(path, new TestCatalog(records));
 
     private sealed class TestFiles : IDisposable
     {

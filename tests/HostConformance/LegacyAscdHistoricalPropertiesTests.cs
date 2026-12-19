@@ -1,4 +1,3 @@
-using SkyCD.Testing;
 using SkyCD.Presentation.Catalog;
 using System;
 using System.Collections.Generic;
@@ -16,6 +15,7 @@ using SkyCD.Plugin.Runtime.Exceptions;
 using SkyCD.Core.Catalog.Exceptions;
 using SkyCD.Plugin.Runtime.Managers;
 using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 using SkyCD.TestSupport;
 using Xunit;
@@ -38,8 +38,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var original = await new CatalogLoadService(formats).LoadAsync(input,
             (payload, _) => CatalogImportTests.Extract(payload!), new Progress<int>());
         AssertProperties(original);
-        var payload = await CatalogFileImport.ReadAsync(formats.ReadCatalog(input, "legacy-ascd"),
-            System.Threading.CancellationToken.None);
+        var payload = await ReadPayloadAsync(formats, input);
         await RewriteAsync(formats, rewritten, payload);
         var reopened = await new CatalogLoadService(formats).LoadAsync(rewritten,
             (rows, _) => CatalogImportTests.Extract(rows!), new Progress<int>());
@@ -107,10 +106,11 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var input = workspace.GetPath("valid.ascd");
         await WriteCatalogAsync(input, """{"id":"good","name":"Valid row","properties":{"Tag":true}}""");
 
-        var (records, metadata) = LegacyAscdReaderFixture.CreateReader().ReadAsync(input);
+        using var catalog = await LegacyAscdLocalization.ReadCatalogAsync(
+            LegacyAscdReaderFixture.CreateReader(), input);
 
-        Assert.Equal("good", (await records.SingleAsync()).Id);
-        Assert.Empty(metadata);
+        Assert.Equal("good", Assert.Single(catalog.Items).Id);
+        Assert.Empty(catalog.Properties);
     }
 
     [Theory]
@@ -193,8 +193,8 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         if (rewrite)
         {
-            var original = await CatalogFileImport.ReadAsync(formats.ReadCatalog(input, "legacy-ascd"),
-                System.Threading.CancellationToken.None);
+            using var catalog = await formats.ReadCatalog(input, "advanced-skycd");
+            var original = await CatalogFileImport.ReadAsync(catalog, System.Threading.CancellationToken.None);
             input = workspace.GetPath("rewritten-mixed.ascd");
             await RewriteAsync(formats, input, original);
         }
@@ -338,12 +338,12 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         using var workspace = new TestWorkspace();
         var output = workspace.GetPath("ordinary.ascd");
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        var record = new CatalogRecord("ordinary", "Ordinary row", CatalogRecordKind.File)
+        var record = new CatalogItem("ordinary", "Ordinary row", CatalogItemKind.File)
         {
             Status = "wrapper",
             Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["StatusName"] = "custom" }
         };
-        await formats.WriteCatalogFileAsync("legacy-ascd", output, new InMemoryCatalogRepository(new[] { record }));
+        await formats.WriteCatalogFileAsync("advanced-skycd", output, new CatalogItemCollection(new[] { record }));
         var documents = await new CatalogLoadService(formats).LoadAsync(output,
             (payload, _) => CatalogImportTests.Extract(payload!), new Progress<int>());
         Assert.Equal("custom", Assert.Single(documents).Properties["StatusName"]);
@@ -359,18 +359,18 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         using var workspace = new TestWorkspace();
         using var source = JsonDocument.Parse(properties);
         var target = workspace.GetPath("direct.ascd");
-        var record = new CatalogRecord("direct", "Direct input", CatalogRecordKind.File)
+        var record = new CatalogItem("direct", "Direct input", CatalogItemKind.File)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["value"] = source.RootElement }
         };
         IFileWriter writer = LegacyAscdReaderFixture.CreateReader();
         var records = new[] { record };
-        var warning = Assert.Single(await writer.AssessDataLossAsync(target, new InMemoryCatalogRepository(records)),
+        var warning = Assert.Single(await writer.AssessDataLossAsync(target, new CatalogItemCollection(records)),
             item => item.AffectedCount > 0);
         Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "value", warning.Name);
 
-        await writer.WriteAsync(target, new InMemoryCatalogRepository(records));
-        var restored = Assert.Single(await ((IFileReader)writer).ReadAsync(target).Records.ToArrayAsync());
+        await writer.WriteAsync(target, new CatalogItemCollection(records));
+        var restored = Assert.Single(await LegacyAscdLocalization.ReadRecordsAsync((IFileReader)writer, target));
         Assert.Equal(properties, restored.Properties["value"]);
     }
 
@@ -380,7 +380,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         using var workspace = new TestWorkspace();
         var target = workspace.GetPath("direct.ascd");
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        var record = new CatalogRecord("direct", "Direct input", CatalogRecordKind.File)
+        var record = new CatalogItem("direct", "Direct input", CatalogItemKind.File)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
@@ -388,7 +388,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
                 ["empty"] = null
             }
         };
-        await formats.WriteCatalogFileAsync("legacy-ascd", target, new InMemoryCatalogRepository(new[] { record }));
+        await formats.WriteCatalogFileAsync("advanced-skycd", target, new CatalogItemCollection(new[] { record }));
         var documents = await new CatalogLoadService(formats).LoadAsync(target,
             (payload, _) => CatalogImportTests.Extract(payload!), new Progress<int>());
         var properties = Assert.Single(documents).Properties;
@@ -408,17 +408,29 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         await WriteCatalogAsync(source,
             """{"id":"direct","name":"Direct input","properties":"<properties><property name=\"old\" value=\"&lt;text&gt;\" /></properties>"}""");
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        var input = await CatalogFileImport.ReadAsync(formats.ReadCatalog(source, "legacy-ascd"),
-            System.Threading.CancellationToken.None);
+        var input = await ReadPayloadAsync(formats, source);
         await RewriteAsync(formats, target, input);
-        var result = await CatalogFileImport.ReadAsync(formats.ReadCatalog(target, "legacy-ascd"),
-            System.Threading.CancellationToken.None);
+        var result = await ReadPayloadAsync(formats, target);
         Assert.Equal("<text>", Assert.Single(result.Records).Properties["old"]?.ToString());
     }
 
-    private static Task RewriteAsync(FileFormatManager formats, string path, CatalogFileImport payload) =>
-        formats.WriteCatalogFileAsync("legacy-ascd", path, new InMemoryCatalogRepository(payload.Records),
-            payload.Sections.ToDictionary(section => section.Key, section => (object?)section.Value));
+    private static async Task<CatalogFileImport> ReadPayloadAsync(FileFormatManager formats, string path)
+    {
+        using var catalog = await formats.ReadCatalog(path, "advanced-skycd");
+        return await CatalogFileImport.ReadAsync(catalog, System.Threading.CancellationToken.None);
+    }
+
+    private static async Task RewriteAsync(FileFormatManager formats, string path, CatalogFileImport payload)
+    {
+        var properties = new SkyCD.SDK.Properties.PropertiesCollection();
+        foreach (var (name, value) in payload.Sections)
+        {
+            properties[name] = value.Clone();
+        }
+
+        using var catalog = new CatalogItemCollection(payload.Records, properties);
+        await formats.WriteCatalogFileAsync("advanced-skycd", path, catalog);
+    }
 
     [Theory]
     [InlineData(false)]
@@ -437,8 +449,8 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         if (rewrite)
         {
-            var original = await CatalogFileImport.ReadAsync(formats.ReadCatalog(input, "legacy-ascd"),
-                System.Threading.CancellationToken.None);
+            using var catalog = await formats.ReadCatalog(input, "advanced-skycd");
+            var original = await CatalogFileImport.ReadAsync(catalog, System.Threading.CancellationToken.None);
             input = workspace.GetPath("rewritten-anchors.ascd");
             await RewriteAsync(formats, input, original);
         }
@@ -524,8 +536,8 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         if (rewrite)
         {
-            var original = await CatalogFileImport.ReadAsync(formats.ReadCatalog(input, "legacy-ascd"),
-                System.Threading.CancellationToken.None);
+            using var catalog = await formats.ReadCatalog(input, "advanced-skycd");
+            var original = await CatalogFileImport.ReadAsync(catalog, System.Threading.CancellationToken.None);
             input = workspace.GetPath("rewritten-parents.ascd");
             await RewriteAsync(formats, input, original);
         }

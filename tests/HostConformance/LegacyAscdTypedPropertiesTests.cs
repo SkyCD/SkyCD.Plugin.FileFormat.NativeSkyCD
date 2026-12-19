@@ -1,4 +1,3 @@
-using SkyCD.Testing;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -22,6 +21,8 @@ using SkyCD.Presentation.Catalog;
 using SkyCD.Presentation.Tags;
 using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.Extensions;
+using SkyCD.SDK.Models;
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.TestFixtures;
@@ -30,7 +31,7 @@ namespace SkyCD.App.Tests;
 
 public sealed class LegacyAscdTypedPropertiesTests
 {
-    private const string FormatId = "legacy-ascd";
+    private const string FormatId = "advanced-skycd";
     private const long LargeNumber = 9_007_199_254_740_993L;
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         var original = workspace.GetPath("original.ascd");
         var copy = workspace.GetPath("copy.ascd");
         var definitions = CatalogScopeDataService.Collect([],
-            [new StatusVariantDocument { Id = "custom-status", Name = "Archived" }], [], [], []);
+            [new StatusVariantDocument { Id = "custom-status", Name = "Archived" }], []);
         var entry = new CatalogDocument { Id = "entry", Name = "Entry", Status = "Archived" };
 
         Assert.True(await save.SaveAsync(original, [entry], definitions, UnexpectedLoss, selectedFormatId: FormatId));
@@ -86,12 +87,12 @@ public sealed class LegacyAscdTypedPropertiesTests
         using var catalogHost = new CatalogServiceHost(state, () => throw new InvalidOperationException(),
             (_, exception) => throw exception, catalogDatabases: database);
         var catalogService = catalogHost.ForPlugin("writer-test");
-        using var active = catalogService.GetCatalogRepository();
-        var entries = await active.ReadDocumentsAsync().ToArrayAsync();
+        using var active = catalogService.Active;
+        var entries = await active.Items.GetAll().ToArrayAsync();
         var partPath = workspace.GetPath("catalog-part.ascd");
         var writer = host.FileFormats.GetWriter(FormatId);
-        using var part = catalogService.CreateTemporaryCatalogRepository();
-        await part.ReplaceDocumentsAsync(entries.ToAsyncEnumerable());
+        using var part = catalogService.CreateTemporary();
+        await part.Items.ReplaceAsync(entries.ToAsyncEnumerable());
         Assert.Empty(await writer.AssessDataLossAsync(Path.GetFileName(partPath), part));
         await writer.WriteAsync(partPath, part);
         var fromPart = Assert.Single(await Load(partPath, []));
@@ -181,8 +182,8 @@ public sealed class LegacyAscdTypedPropertiesTests
         using var catalogHost = new CatalogServiceHost(state, () => throw new InvalidOperationException(),
             (_, exception) => throw exception, catalogDatabases: database);
         var catalogService = catalogHost.ForPlugin("writer-test");
-        using var active = catalogService.GetCatalogRepository();
-        var entries = await active.ReadDocumentsAsync().ToArrayAsync();
+        using var active = catalogService.Active;
+        var entries = await active.Items.GetAll().ToArrayAsync();
         Assert.Equal(2, entries.Length);
         var writer = host.FileFormats.GetWriter(FormatId);
 
@@ -195,8 +196,8 @@ public sealed class LegacyAscdTypedPropertiesTests
         foreach (var entry in entries)
         {
             var path = workspace.GetPath(entry.Id + ".ascd");
-            using var part = catalogService.CreateTemporaryCatalogRepository();
-            await part.ReplaceDocumentsAsync(new[] { entry }.ToAsyncEnumerable());
+            using var part = catalogService.CreateTemporary();
+            await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
             Assert.Empty(await writer.AssessDataLossAsync(Path.GetFileName(path), part));
             await writer.WriteAsync(path, part);
             var imported = Assert.Single(await LoadEntriesAsync(formats, path));
@@ -241,12 +242,12 @@ public sealed class LegacyAscdTypedPropertiesTests
         using var catalogHost = new CatalogServiceHost(state, () => throw new InvalidOperationException(),
             (_, exception) => throw exception, catalogDatabases: database);
         var catalogService = catalogHost.ForPlugin("writer-test");
-        using var active = catalogService.GetCatalogRepository();
-        var entries = await active.ReadDocumentsAsync().ToArrayAsync();
+        using var active = catalogService.Active;
+        var entries = await active.Items.GetAll().ToArrayAsync();
         var partPath = workspace.GetPath("catalog-part.ascd");
         var writer = host.FileFormats.GetWriter(FormatId);
-        using var part = catalogService.CreateTemporaryCatalogRepository();
-        await part.ReplaceDocumentsAsync(entries.ToAsyncEnumerable());
+        using var part = catalogService.CreateTemporary();
+        await part.Items.ReplaceAsync(entries.ToAsyncEnumerable());
         await writer.WriteAsync(partPath, part);
         var reopened = Assert.Single(await LoadEntriesAsync(formats, partPath));
         Assert.Equal("custom value", reopened.Properties["StatusName"]);
@@ -284,16 +285,16 @@ public sealed class LegacyAscdTypedPropertiesTests
         using var catalogHost = new CatalogServiceHost(state, () => throw new InvalidOperationException(),
             (_, exception) => throw exception, catalogDatabases: database);
         var catalogService = catalogHost.ForPlugin("writer-test");
-        using var active = catalogService.GetCatalogRepository();
-        var entries = await active.ReadDocumentsAsync().ToArrayAsync();
+        using var active = catalogService.Active;
+        var entries = await active.Items.GetAll().ToArrayAsync();
         var output = workspace.CreateDirectory("parts");
         var sentinel = workspace.CreateFile(Path.Combine("parts", "existing.txt"), "unchanged");
         Assert.Equal(2, entries.Length);
         var writer = host.FileFormats.GetWriter(FormatId);
         foreach (var entry in entries)
         {
-            using var part = catalogService.CreateTemporaryCatalogRepository();
-            await part.ReplaceDocumentsAsync(new[] { entry }.ToAsyncEnumerable());
+            using var part = catalogService.CreateTemporary();
+            await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
             var warning = Assert.Single(await writer.AssessDataLossAsync(entry.Id + ".ascd", part));
             Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "Artwork", warning.Name);
             Assert.Equal(1, warning.AffectedCount);
@@ -304,8 +305,8 @@ public sealed class LegacyAscdTypedPropertiesTests
         foreach (var entry in entries)
         {
             var path = Path.Combine(output, entry.Id + ".ascd");
-            using var part = catalogService.CreateTemporaryCatalogRepository();
-            await part.ReplaceDocumentsAsync(new[] { entry }.ToAsyncEnumerable());
+            using var part = catalogService.CreateTemporary();
+            await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
             await writer.WriteAsync(path, part);
             var reopened = Assert.Single(await LoadEntriesAsync(formats, path));
             Assert.IsType<string>(reopened.Properties["Artwork"]);
@@ -424,12 +425,13 @@ public sealed class LegacyAscdTypedPropertiesTests
         using var workspace = new TestWorkspace();
         var path = workspace.GetPath("catalog.ascd");
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        var record = new CatalogRecord("year", "Year", CatalogRecordKind.File)
+        var record = new CatalogItem("year", "Year", CatalogItemKind.File)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Year"] = 2026L }
         };
-        await formats.WriteCatalogFileAsync(FormatId, path, new InMemoryCatalogRepository(new[] { record }));
-        var import = await CatalogFileImport.ReadAsync(formats.ReadCatalog(path, FormatId), System.Threading.CancellationToken.None);
+        await formats.WriteCatalogFileAsync(FormatId, path, new CatalogItemCollection(new[] { record }));
+        using var catalog = await formats.ReadCatalog(path, FormatId);
+        var import = await CatalogFileImport.ReadAsync(catalog, System.Threading.CancellationToken.None);
         Assert.Equal(2026L, Assert.IsType<JsonElement>(Assert.Single(import.Records).Properties["Year"]).GetInt64());
         var reopened = Assert.Single(await LoadEntriesAsync(formats, path));
         Assert.Equal(2026L, Assert.IsType<long>(reopened.Properties["Year"]));

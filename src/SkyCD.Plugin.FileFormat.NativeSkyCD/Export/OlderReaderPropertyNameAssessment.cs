@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Capabilities.FileFormats;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Export;
@@ -24,7 +25,7 @@ internal sealed class OlderReaderPropertyNameAssessment
     private int affected;
     private int uncheckedCount;
 
-    internal void Add(CatalogRecord record)
+    internal void Add(CatalogItem record)
     {
         if (record.Properties.Count < 2)
         {

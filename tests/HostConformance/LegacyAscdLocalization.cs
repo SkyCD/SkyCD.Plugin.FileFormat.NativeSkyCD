@@ -1,15 +1,32 @@
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using SkyCD.Plugin.FileFormat.NativeSkyCD;
 using SkyCD.Plugin.Runtime.Factories;
 using SkyCD.UI.Localization;
 using SkyCD.Presentation.Localization;
+using SkyCD.Plugin.Runtime.Managers;
+using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.Models;
 
 namespace SkyCD.App.Tests;
 
 internal static class LegacyAscdLocalization
 {
+    internal static async Task<CatalogItemCollection> ReadCatalogAsync(IFileReader reader, string path)
+    {
+        var catalog = new CatalogItemCollection([]);
+        await reader.ReadAsync(path, catalog);
+        return catalog;
+    }
+
+    internal static async Task<CatalogItem[]> ReadRecordsAsync(IFileReader reader, string path)
+    {
+        using var catalog = await ReadCatalogAsync(reader, path);
+        return [.. catalog.Items];
+    }
+
     internal static NativeAscdPlugin CreateReader(string cultureName)
     {
         var localizer = new LocalizationService();

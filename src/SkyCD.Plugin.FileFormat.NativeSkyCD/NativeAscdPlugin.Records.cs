@@ -14,8 +14,8 @@ using System.Xml;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Models;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
-using SkyCD.SDK.Capabilities.Catalog;
 using SkyCD.SDK.Capabilities.FileFormats;
+using SkyCD.SDK.Models;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
@@ -23,35 +23,17 @@ public sealed partial class NativeAscdPlugin
 {
     private const string SourceTypeKey = "skycd.live_source_type";
 
-    public FileReadResult ReadAsync(string sourcePath, CancellationToken cancellationToken = default)
-    {
-        var metadata = new Dictionary<string, object?>(StringComparer.Ordinal);
-        return new FileReadResult(ReadRecordsAsync(sourcePath, metadata, cancellationToken), metadata.AsReadOnly());
-    }
-
-    private async IAsyncEnumerable<CatalogRecord> ReadRecordsAsync(string sourcePath,
-        IDictionary<string, object?> metadata, [EnumeratorCancellation] CancellationToken cancellationToken)
+    public async Task ReadAsync(string sourcePath, ICatalog catalog, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await using var source = File.OpenRead(sourcePath);
-        var records = new List<CatalogRecord>();
-        var streamedCount = 0;
-        var hasPathOnlyRecords = false;
+        var records = new List<CatalogItem>();
+        var metadata = new Dictionary<string, object?>(StringComparer.Ordinal);
         await foreach (var (fields, isMetadata) in ReadRowsAsync(source, cancellationToken))
         {
             if (!isMetadata)
             {
-                var record = ToRecord(fields);
-                records.Add(record);
-                if (!hasPathOnlyRecords && record.Name.Length > 0)
-                {
-                    streamedCount++;
-                    yield return record;
-                }
-                else
-                {
-                    hasPathOnlyRecords = true;
-                }
+                records.Add(ToItem(fields));
                 continue;
             }
 
@@ -62,22 +44,29 @@ public sealed partial class NativeAscdPlugin
             }
         }
 
-        if (!hasPathOnlyRecords)
-        {
-            yield break;
-        }
-
-        foreach (var record in AscdPathTreeBuilder.Build(records, localization).Skip(streamedCount))
+        var items = AscdPathTreeBuilder.Build(records, localization);
+        await catalog.Items.ReplaceAsync(AsAsyncEnumerable(items, cancellationToken), cancellationToken);
+        foreach (var (name, value) in metadata)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return record;
+            catalog.Properties[name] = value;
+        }
+    }
+
+    private static async IAsyncEnumerable<CatalogItem> AsAsyncEnumerable(IEnumerable<CatalogItem> items,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        foreach (var item in items)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return item;
         }
     }
 
     public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
-        ICatalogReadRepository catalog, CancellationToken cancellationToken = default)
+        ICatalog catalog, CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
+        var records = catalog.Items.GetAll(cancellationToken);
         var olderReaders = new OlderReaderPropertyNameAssessment();
         var losses = new Dictionary<string, (int Count, List<string> Examples)>(StringComparer.OrdinalIgnoreCase);
         await foreach (var record in records.WithCancellation(cancellationToken))
@@ -117,8 +106,8 @@ public sealed partial class NativeAscdPlugin
         ];
     }
 
-    private static async IAsyncEnumerable<CatalogRecord> PrepareRecordsForWriteAsync(
-        IAsyncEnumerable<CatalogRecord> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    private static async IAsyncEnumerable<CatalogItem> PrepareRecordsForWriteAsync(
+        IAsyncEnumerable<CatalogItem> records, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
@@ -127,17 +116,16 @@ public sealed partial class NativeAscdPlugin
                 .Where(property => LegacyAscdPropertyValueCodec.IsJsonPropertyName(property.Key))
                 .ToDictionary(property => property.Key,
                     property => PreparePropertyValue(property.Key, property.Value), StringComparer.Ordinal);
-            yield return record with { Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties) };
+            yield return record with { Properties = new PropertiesCollection(properties) };
         }
     }
 
-    public async Task<long> WriteAsync(string destinationPath, ICatalogReadRepository catalog,
-        IReadOnlyDictionary<string, object?>? metadata = null, CancellationToken cancellationToken = default)
+    public async Task<long> WriteAsync(string destinationPath, ICatalog catalog,
+        CancellationToken cancellationToken = default)
     {
-        var records = catalog.ReadDocumentsAsync(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         var wireMetadata = new Dictionary<string, object?>(StringComparer.Ordinal);
-        foreach (var (name, value) in metadata?.AsEnumerable() ?? [])
+        foreach (var (name, value) in catalog.Properties)
         {
             if (string.IsNullOrWhiteSpace(name) || name == "nodes" ||
                 value is JsonElement { ValueKind: JsonValueKind.Undefined } ||
@@ -149,13 +137,13 @@ public sealed partial class NativeAscdPlugin
 
         await using var destination = new FileStream(destinationPath, FileMode.CreateNew, FileAccess.Write,
             FileShare.None, bufferSize: 4096, useAsync: true);
-        var output = PrepareRecordsForWriteAsync(records, cancellationToken);
+        var output = PrepareRecordsForWriteAsync(catalog.Items.GetAll(cancellationToken), cancellationToken);
         await WriteRowsAsync(destination, wireMetadata, EncodeRowsAsync(output, cancellationToken), cancellationToken);
         await destination.FlushAsync(cancellationToken);
         return destination.Length;
     }
 
-    private CatalogRecord ToRecord(Dictionary<string, object?> row)
+    private CatalogItem ToItem(Dictionary<string, object?> row)
     {
         var properties = ReadRecordProperties(row.GetValueOrDefault("properties") ?? row.GetValueOrDefault("propertiesXml"));
         var status = GetString(row, "status", GetString(row, "statusName"));
@@ -173,12 +161,12 @@ public sealed partial class NativeAscdPlugin
             : GetString(row, "type", GetString(row, "kind"));
         var kind = type.ToLowerInvariant() switch
         {
-            "file" => CatalogRecordKind.File,
-            "folder" => CatalogRecordKind.Folder,
-            "media" => CatalogRecordKind.Media,
-            "networkfolder" => CatalogRecordKind.NetworkFolder,
-            "networkresource" => CatalogRecordKind.NetworkResource,
-            _ => isPathOnly ? CatalogRecordKind.File : CatalogRecordKind.Media
+            "file" => CatalogItemKind.File,
+            "folder" => CatalogItemKind.Folder,
+            "media" => CatalogItemKind.Media,
+            "networkfolder" => CatalogItemKind.NetworkFolder,
+            "networkresource" => CatalogItemKind.NetworkResource,
+            _ => isPathOnly ? CatalogItemKind.File : CatalogItemKind.Media
         };
 
         var state = GetString(row, "contentsState");
@@ -190,17 +178,17 @@ public sealed partial class NativeAscdPlugin
 
         var parent = GetString(row, "parentId");
         var id = GetString(row, "id", GetString(row, "nodeId"));
-        return new CatalogRecord(id, name, kind)
+        return new CatalogItem(id, name, kind)
         {
             ParentId = parent is "" or "-1" ? null : parent,
             Path = fullPath.Length == 0 ? null : fullPath,
             Size = GetLong(row, "size", "sizeBytes"),
             ChildrenCount = GetLong(row, "childrenCount"),
-            ContentsState = Enum.TryParse<CatalogRecordContentsState>(state, ignoreCase: true, out var contentsState)
-                ? contentsState : CatalogRecordContentsState.Known,
+            ContentsState = Enum.TryParse<CatalogItemContentsState>(state, ignoreCase: true, out var contentsState)
+                ? contentsState : CatalogItemContentsState.Known,
             Status = status.Length == 0 ? null : status,
             SourceType = properties.GetValueOrDefault(SourceTypeKey) as string,
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection(properties)
+            Properties = new PropertiesCollection(properties)
         };
     }
 
@@ -233,7 +221,7 @@ public sealed partial class NativeAscdPlugin
         };
     }
 
-    private static async IAsyncEnumerable<string> EncodeRowsAsync(IAsyncEnumerable<CatalogRecord> records,
+    private static async IAsyncEnumerable<string> EncodeRowsAsync(IAsyncEnumerable<CatalogItem> records,
         [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await foreach (var record in records.WithCancellation(cancellationToken))

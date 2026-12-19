@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.SDK.Capabilities.Catalog;
+using SkyCD.SDK.Models;
 using SkyCD.SDK.Localization;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
@@ -13,15 +14,15 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 /// <summary>Converts historical path-only ASCD rows into catalog records with parent links.</summary>
 internal static class AscdPathTreeBuilder
 {
-    public static IReadOnlyList<CatalogRecord> Build(IReadOnlyList<CatalogRecord> records, ITranslationService localization)
+    public static IReadOnlyList<CatalogItem> Build(IReadOnlyList<CatalogItem> records, ITranslationService localization)
     {
         if (records.All(record => record.Name.Length > 0))
         {
             return records;
         }
 
-        var result = new List<CatalogRecord>();
-        var paths = new Dictionary<string, CatalogRecord>(StringComparer.OrdinalIgnoreCase);
+        var result = new List<CatalogItem>();
+        var paths = new Dictionary<string, CatalogItem>(StringComparer.OrdinalIgnoreCase);
         var terminals = new Dictionary<string, bool>(StringComparer.Ordinal);
         var terminalIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (var record in records.Where(record => record.Name.Length > 0))
@@ -47,7 +48,7 @@ internal static class AscdPathTreeBuilder
                 var hostPath = "https://" + uri.Host;
                 if (!paths.TryGetValue(hostPath, out var host))
                 {
-                    host = new CatalogRecord(CreateId(hostPath), uri.Host, CatalogRecordKind.NetworkFolder);
+                    host = new CatalogItem(CreateId(hostPath), uri.Host, CatalogItemKind.NetworkFolder);
                     paths.Add(hostPath, host);
                     result.Add(host);
                 }
@@ -56,7 +57,7 @@ internal static class AscdPathTreeBuilder
                 {
                     Id = string.IsNullOrWhiteSpace(record.Id) ? CreateId(uri.AbsoluteUri, preserveCase: true) : record.Id,
                     Name = path,
-                    Kind = CatalogRecordKind.NetworkResource,
+                    Kind = CatalogItemKind.NetworkResource,
                     ParentId = record.ParentId ?? host.Id
                 };
                 result.Add(resource);
@@ -129,11 +130,11 @@ internal static class AscdPathTreeBuilder
                     {
                         Id = string.IsNullOrWhiteSpace(record.Id) ? CreateId(currentPath) : record.Id,
                         Name = name,
-                        Kind = media && record.Kind == CatalogRecordKind.Folder ? CatalogRecordKind.Media : record.Kind,
+                        Kind = media && record.Kind == CatalogItemKind.Folder ? CatalogItemKind.Media : record.Kind,
                         ParentId = record.ParentId ?? parentId
                     }
-                    : new CatalogRecord(CreateId(currentPath), name,
-                        media ? CatalogRecordKind.Media : CatalogRecordKind.Folder)
+                    : new CatalogItem(CreateId(currentPath), name,
+                        media ? CatalogItemKind.Media : CatalogItemKind.Folder)
                     { ParentId = parentId };
                 paths.Add(currentPath, node);
                 result.Add(node);
@@ -149,11 +150,11 @@ internal static class AscdPathTreeBuilder
         return result;
     }
 
-    private static bool RegisterTerminal(Dictionary<string, bool> terminals, string identity, CatalogRecord record,
+    private static bool RegisterTerminal(Dictionary<string, bool> terminals, string identity, CatalogItem record,
         ITranslationService localization)
     {
         var hasMetadata = record.Properties.Count > 0 || !string.IsNullOrWhiteSpace(record.Id) ||
-            record.ParentId is not null || record.Status is not null || record.ContentsState != CatalogRecordContentsState.Known;
+            record.ParentId is not null || record.Status is not null || record.ContentsState != CatalogItemContentsState.Known;
         if (terminals.TryAdd(identity, hasMetadata))
         {
             return true;
@@ -167,10 +168,10 @@ internal static class AscdPathTreeBuilder
         return false;
     }
 
-    private static void ValidateParents(IReadOnlyList<CatalogRecord> records, IEnumerable<string> terminalIds,
+    private static void ValidateParents(IReadOnlyList<CatalogItem> records, IEnumerable<string> terminalIds,
         ITranslationService localization)
     {
-        var byId = new Dictionary<string, CatalogRecord>(StringComparer.Ordinal);
+        var byId = new Dictionary<string, CatalogItem>(StringComparer.Ordinal);
         foreach (var record in records)
         {
             byId.TryAdd(record.Id, record);
@@ -192,7 +193,7 @@ internal static class AscdPathTreeBuilder
                     throw new AscdInvalidParentException(localization, id, parentId, "missing");
                 }
 
-                if (parent.Kind == CatalogRecordKind.NetworkResource)
+                if (parent.Kind == CatalogItemKind.NetworkResource)
                 {
                     throw new AscdInvalidParentException(localization, id, parentId, "network_resource");
                 }

@@ -31,7 +31,7 @@ namespace SkyCD.App.Tests;
 
 public sealed class LegacyAscdTypedPropertiesTests
 {
-    private const string FormatId = "legacy-ascd";
+    private const string FormatId = "advanced-skycd";
     private const long LargeNumber = 9_007_199_254_740_993L;
 
     [Fact]

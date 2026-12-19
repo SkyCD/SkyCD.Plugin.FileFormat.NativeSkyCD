@@ -32,7 +32,7 @@ public sealed partial class NativeAscdPlugin(ITranslationService localization) :
 
     public FileFormatDescriptor SupportedFormat =>
         new(
-            FormatId: "legacy-ascd",
+            FormatId: "advanced-skycd",
             DisplayName: "SkyCD Advanced Format",
             Extensions: [".ascd"],
             MimeTypes: ["application/vnd.skycd.ascd"],

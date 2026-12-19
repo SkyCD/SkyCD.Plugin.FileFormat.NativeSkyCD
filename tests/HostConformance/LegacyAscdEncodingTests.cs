@@ -20,7 +20,7 @@ namespace SkyCD.App.Tests;
 
 public sealed class LegacyAscdEncodingTests
 {
-    private const string FormatId = "legacy-ascd";
+    private const string FormatId = "advanced-skycd";
     private const string Header = "# format: skycd-nf 1.0\n";
     private const string Error = "ASCD contains invalid text for its Unicode encoding.";
 

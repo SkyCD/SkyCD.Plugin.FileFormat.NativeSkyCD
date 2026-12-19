@@ -254,11 +254,14 @@ public partial class NativeAscdPluginTests
         using var definitions = JsonDocument.Parse("""
             [{"id":"rack-1","name":"Archive","isGeographic":false,"floor":"2"}]
             """);
+        using var itemLocation = JsonDocument.Parse("""
+            {"sourceId":"rack-1"}
+            """);
         var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
         {
             Properties = new SkyCD.SDK.Properties.PropertiesCollection
             {
-                ["LocationId"] = "rack-1"
+                ["skycd.item_location"] = itemLocation.RootElement.Clone()
             }
         };
         using var catalog = new TestCatalog([record]);
@@ -274,8 +277,8 @@ public partial class NativeAscdPluginTests
             var lines = (await reader.ReadToEndAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(line => line.TrimEnd('\r')).ToArray();
             Assert.Contains("\"locationDefinitions\":[{\"id\":\"rack-1\"", lines[1], StringComparison.Ordinal);
-            Assert.Contains("\"LocationId\":\"rack-1\"", lines[2], StringComparison.Ordinal);
-            Assert.DoesNotContain("skycd.item_location", lines[2], StringComparison.Ordinal);
+            Assert.Contains("\"skycd.item_location\":{\"sourceId\":\"rack-1\"}", lines[2], StringComparison.Ordinal);
+            Assert.DoesNotContain("LocationId", lines[2], StringComparison.Ordinal);
         }
 
         using var restored = new TestCatalog();
@@ -286,7 +289,9 @@ public partial class NativeAscdPluginTests
         Assert.Equal("rack-1", definition.GetProperty("id").GetString());
         Assert.Equal("Archive", definition.GetProperty("name").GetString());
         var reopened = Assert.Single(restored.Items);
-        Assert.Equal("rack-1", Assert.IsType<string>(reopened.Properties["LocationId"]));
+        var restoredLocation = Assert.IsType<JsonElement>(reopened.Properties["skycd.item_location"]);
+        Assert.Equal("rack-1", restoredLocation.GetProperty("sourceId").GetString());
+        Assert.False(reopened.Properties.ContainsKey("LocationId"));
     }
 
     [Theory]

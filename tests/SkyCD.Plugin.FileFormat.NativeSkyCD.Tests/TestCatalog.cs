@@ -58,11 +58,7 @@ internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
         items.AddRange(replacement);
     }
 
-    public Task UpsertAsync(ICatalogMediaToken token, CatalogItem record,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-    public Task DeleteAsync(ICatalogMediaToken token, string sourceRecordId,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {

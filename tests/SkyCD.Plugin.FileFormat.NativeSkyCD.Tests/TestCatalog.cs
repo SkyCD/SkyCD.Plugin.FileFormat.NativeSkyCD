@@ -28,6 +28,7 @@ internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
     public PropertiesCollection Properties { get; }
 
     public ICatalogItemsCollection Items => this;
+    public ICatalogActionLogCollection ActionLog { get; } = new CatalogActionLogSnapshot([]);
 
     public Type ElementType => items.AsQueryable().ElementType;
 

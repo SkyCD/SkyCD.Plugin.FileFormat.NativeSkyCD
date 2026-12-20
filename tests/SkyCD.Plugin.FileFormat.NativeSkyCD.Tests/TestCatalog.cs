@@ -1,3 +1,4 @@
+using SkyCD.Testing;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -28,7 +29,7 @@ internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
     public PropertiesCollection Properties { get; }
 
     public ICatalogItemsCollection Items => this;
-    public IActionLogCollection ActionLog { get; } = new ActionLogSnapshot([]);
+    public IActionLogCollection ActionLog { get; } = new InMemoryActionLogCollection();
 
     public Type ElementType => items.AsQueryable().ElementType;
 

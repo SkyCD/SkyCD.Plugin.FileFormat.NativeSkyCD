@@ -16,6 +16,5 @@
         <None Update="Fixtures/Ascd/catalog-sample.ascd" CopyToOutputDirectory="PreserveNewest"/>
         <None Update="Fixtures/Ascd/my-documents.ascd" Link="fixtures/my-documents.ascd" CopyToOutputDirectory="PreserveNewest"/>
         <None Update="Fixtures/Ascd/ftpz.ascd" Link="fixtures/ftpz.ascd" CopyToOutputDirectory="PreserveNewest"/>
-        <PackageReference Include="SkyCD.Testing" Version="[3.0.0-alpha.9]" />
     </ItemGroup>
 </Project>

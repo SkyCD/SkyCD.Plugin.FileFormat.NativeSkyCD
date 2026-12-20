@@ -14,6 +14,7 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 
 internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
 {
+    event EventHandler<CatalogItem>? IQueryableCollection<CatalogItem, string>.Changed { add { } remove { } }
     private readonly List<CatalogItem> items;
 
     public TestCatalog(IEnumerable<CatalogItem>? records = null, PropertiesCollection? properties = null)

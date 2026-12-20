@@ -14,6 +14,7 @@ namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
 
 internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
 {
+    event EventHandler<CatalogItem>? IQueryableCollection<CatalogItem, string>.Changed { add { } remove { } }
     private readonly List<CatalogItem> items;
 
     public TestCatalog(IEnumerable<CatalogItem>? records = null, PropertiesCollection? properties = null)
@@ -27,6 +28,7 @@ internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
     public PropertiesCollection Properties { get; }
 
     public ICatalogItemsCollection Items => this;
+
 
     public Type ElementType => items.AsQueryable().ElementType;
 
@@ -58,11 +60,7 @@ internal sealed class TestCatalog : ICatalog, ICatalogItemsCollection
         items.AddRange(replacement);
     }
 
-    public Task UpsertAsync(ICatalogMediaToken token, CatalogItem record,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-    public Task DeleteAsync(ICatalogMediaToken token, string sourceRecordId,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {

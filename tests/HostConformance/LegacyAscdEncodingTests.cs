@@ -11,7 +11,7 @@ using SkyCD.Documents;
 using SkyCD.Documents.Repository;
 using SkyCD.Plugin.Runtime.Exceptions;
 using SkyCD.Plugin.Runtime.Managers;
-using SkyCD.SDK.Capabilities.FileFormats;
+
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.TestFixtures;

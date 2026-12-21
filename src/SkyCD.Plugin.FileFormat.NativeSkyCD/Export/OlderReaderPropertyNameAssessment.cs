@@ -2,9 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.Database.Catalog.Items;
+using SkyCD.SDK.FileFormats.DataLoss;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Export;
 
@@ -20,10 +20,9 @@ internal sealed class OlderReaderPropertyNameAssessment
             .ToArray());
 
     private readonly Dictionary<(string First, string Second), bool> comparedPairs = new();
-    private readonly List<string> samples = new(3);
     private int comparisonsRemaining = 500_000;
-    private int affected;
-    private int uncheckedCount;
+    private long affected;
+    private long uncheckedCount;
 
     internal void Add(CatalogItem record)
     {
@@ -51,25 +50,17 @@ internal sealed class OlderReaderPropertyNameAssessment
         }
 
         affected++;
-        if (samples.Count < 3)
-        {
-            samples.Add($"{record.Name} ({string.Join(" / ", collision)})");
-        }
     }
 
-    internal IEnumerable<FileFormatDataLossItem> GetLosses()
-    {
-        if (affected > 0)
-        {
-            yield return new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                "propertyNameOlderReaderCompatibility", affected, string.Join(", ", samples));
-        }
+    internal const string CompatibilityWarning = "plugins.fileformat.nativeskycd.data_loss.older_reader_property_names";
+    internal const string UncheckedWarning = "plugins.fileformat.nativeskycd.data_loss.older_reader_unchecked";
 
-        if (uncheckedCount > 0)
-        {
-            yield return new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                "propertyNameOlderReaderCompatibilityUnchecked", uncheckedCount);
-        }
+    internal FileFormatDataLossCollection GetLosses()
+    {
+        var losses = new FileFormatDataLossCollection();
+        if (affected > 0) losses.Add(CompatibilityWarning, affected);
+        if (uncheckedCount > 0) losses.Add(UncheckedWarning, uncheckedCount);
+        return losses;
     }
 
     private static IEnumerable<string>? FindCollision(IEnumerable<string> keys, StringComparer comparer) =>

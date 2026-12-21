@@ -1,4 +1,4 @@
-using SkyCD.SDK.Services;
+using SkyCD.SDK.Localization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -10,15 +10,16 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
-using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Localization;
+using SkyCD.SDK.FileFormats;
+using SkyCD.SDK.FileFormats.Reading;
+using SkyCD.SDK.FileFormats.Writing;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Models;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
 public sealed partial class NativeAscdPlugin(ITranslationService localization) :
-    IFileReader, IFileWriter
+    IFileReaderCapability, IFileWriterCapability
 {
     private const string StatusNameKey = "skycd.status_name";
     private const string MetadataPrefix = "# skycd.metadata ";

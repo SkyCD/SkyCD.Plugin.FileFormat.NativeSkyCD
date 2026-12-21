@@ -24,3 +24,6 @@ message:
     unterminated_quoted_value: "Unterminated quoted value."
     expected_comma: "Expected comma delimiter between values."
     unreadable_compression: "This ASCD file could not be decompressed."
+data_loss:
+  older_reader_property_names: "Older catalog readers may merge property names that differ only by case or culture"
+  older_reader_unchecked: "Older-reader property name compatibility could not be fully checked"

@@ -6,10 +6,10 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Properties;
+
+using SkyCD.SDK.Database.Catalog.Items;
+
+using SkyCD.SDK.Database.Catalog.Properties;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
@@ -233,7 +233,7 @@ public partial class NativeAscdPluginTests
             """);
         var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["skycd.item_location"] = value.RootElement.Clone()
             }
@@ -259,7 +259,7 @@ public partial class NativeAscdPluginTests
             """);
         var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["skycd.item_location"] = itemLocation.RootElement.Clone()
             }
@@ -304,7 +304,7 @@ public partial class NativeAscdPluginTests
         using var value = JsonDocument.Parse(json);
         var record = new CatalogItem("entry", "Entry", CatalogItemKind.Media)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["skycd.item_location"] = value.RootElement.Clone()
             }

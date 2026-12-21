@@ -1,3 +1,4 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -19,10 +20,10 @@ using SkyCD.Plugin.Runtime.Factories;
 using SkyCD.Plugin.Runtime.Managers;
 using SkyCD.Presentation.Catalog;
 using SkyCD.Presentation.Tags;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Extensions;
-using SkyCD.SDK.Models;
+
+
+using SkyCD.SDK.Database.Catalog.Queries;
+using SkyCD.SDK.Database.Catalog.Items;
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.TestFixtures;
@@ -295,9 +296,8 @@ public sealed class LegacyAscdTypedPropertiesTests
         {
             using var part = catalogService.CreateTemporary();
             await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
-            var warning = Assert.Single(await writer.AssessDataLossAsync(entry.Id + ".ascd", part));
-            Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "Artwork", warning.Name);
-            Assert.Equal(1, warning.AffectedCount);
+            var warning = await writer.AssessDataLossAsync(entry.Id + ".ascd", part);
+            Assert.Equal(1, warning[FileFormatDataLossCategories.EntryProperties]);
         }
 
         Assert.Equal([sentinel], Directory.GetFileSystemEntries(output));
@@ -325,12 +325,10 @@ public sealed class LegacyAscdTypedPropertiesTests
         var entry = CreateEntry("unsupported");
         entry.Properties["Nonfinite"] = double.NaN;
         var confirmations = 0;
-        var saved = await new CatalogSaveService(formats).SaveAsync(path, [entry], [], preview =>
+        var saved = await new CatalogSaveService(formats).SaveAsync(path, [entry], new FileFormatDataLossCollection(), preview =>
         {
             confirmations++;
-            var warning = Assert.Single(preview.Items);
-            Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "Nonfinite", warning.Name);
-            Assert.Equal(1, warning.AffectedCount);
+            Assert.Equal(1, preview.Items[FileFormatDataLossCategories.EntryProperties]);
             return Task.FromResult(false);
         }, selectedFormatId: FormatId);
 
@@ -371,17 +369,15 @@ public sealed class LegacyAscdTypedPropertiesTests
 
         Task<bool> Confirm(CatalogSavePreview preview, bool accept)
         {
-            Assert.Equal(expectedNames.Select(name => FileFormatDataLossFields.PropertyKeyPrefix + name).Order(),
-                preview.Items.Select(item => item.Name).Order());
-            Assert.All(preview.Items, item => Assert.Equal(1, item.AffectedCount));
+            Assert.Equal(expectedNames.LongLength, preview.Items[FileFormatDataLossCategories.EntryProperties]);
             return Task.FromResult(accept);
         }
 
-        Assert.False(await saver.SaveAsync(path, [entry], [], preview => Confirm(preview, false),
+        Assert.False(await saver.SaveAsync(path, [entry], new FileFormatDataLossCollection(), preview => Confirm(preview, false),
             selectedFormatId: FormatId));
         Assert.Equal("unchanged", await File.ReadAllTextAsync(path));
 
-        Assert.True(await saver.SaveAsync(path, [entry], [], preview => Confirm(preview, true),
+        Assert.True(await saver.SaveAsync(path, [entry], new FileFormatDataLossCollection(), preview => Confirm(preview, true),
             selectedFormatId: FormatId));
         var reopened = Assert.Single(await LoadEntriesAsync(formats, path));
         AssertTypedProperties(reopened);
@@ -427,7 +423,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         var record = new CatalogItem("year", "Year", CatalogItemKind.File)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Year"] = 2026L }
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["Year"] = 2026L }
         };
         await formats.WriteCatalogFileAsync(FormatId, path, new CatalogItemCollection(new[] { record }));
         using var catalog = await formats.ReadCatalog(path, FormatId);

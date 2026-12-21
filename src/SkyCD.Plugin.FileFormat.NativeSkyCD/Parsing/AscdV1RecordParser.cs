@@ -1,11 +1,10 @@
-using SkyCD.SDK.Services;
+using SkyCD.SDK.Localization;
 using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Models;
-using SkyCD.SDK.Localization;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
 

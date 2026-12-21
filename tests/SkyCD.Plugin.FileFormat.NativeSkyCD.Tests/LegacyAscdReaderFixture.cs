@@ -1,7 +1,6 @@
-using SkyCD.SDK.Services;
+using SkyCD.SDK.Localization;
 using System.Globalization;
 using System.IO;
-using SkyCD.SDK.Localization;
 using YamlDotNet.RepresentationModel;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
@@ -14,7 +13,7 @@ internal static class LegacyAscdReaderFixture
     {
         public void RegisterCatalog(EmbeddedTranslationCatalog catalog) { }
 
-        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Capabilities.AutoTranslation.ConfiguredAutomaticTranslator>
+        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Localization.AutomaticTranslation.ConfiguredAutomaticTranslator>
             ConfiguredAutomaticTranslators => [];
 
         public System.Threading.Tasks.Task<string> DoAutomaticTranslatationAsync(string serviceId, string text,
@@ -50,7 +49,7 @@ internal static class LegacyAscdReaderFixture
 
     private sealed class TestRegistry : ITranslationService
     {
-        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Capabilities.AutoTranslation.ConfiguredAutomaticTranslator>
+        public System.Collections.Generic.IReadOnlyList<SkyCD.SDK.Localization.AutomaticTranslation.ConfiguredAutomaticTranslator>
             ConfiguredAutomaticTranslators => [];
 
         public System.Threading.Tasks.Task<string> DoAutomaticTranslatationAsync(string serviceId, string text,

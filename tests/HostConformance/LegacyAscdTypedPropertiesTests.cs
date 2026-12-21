@@ -19,7 +19,6 @@ using SkyCD.Plugin.Runtime.Documents;
 using SkyCD.Plugin.Runtime.Factories;
 using SkyCD.Plugin.Runtime.Managers;
 using SkyCD.Presentation.Catalog;
-using SkyCD.Presentation.Tags;
 
 
 using SkyCD.SDK.Database.Catalog.Queries;
@@ -34,6 +33,13 @@ public sealed class LegacyAscdTypedPropertiesTests
 {
     private const string FormatId = "advanced-skycd";
     private const long LargeNumber = 9_007_199_254_740_993L;
+
+    public sealed class ConformanceProperty
+    {
+        public string Label { get; set; } = string.Empty;
+        public long Count { get; set; }
+    }
+
 
     [Fact]
     public async Task AscdStatusNames_AreAppliedOnlyWhenConfiguredAndSurviveResaving()
@@ -163,54 +169,70 @@ public sealed class LegacyAscdTypedPropertiesTests
     [Fact]
     public async Task Writer_ReopensTypedPropertiesInEachPartAndInAFreshCatalog()
     {
-        using var workspace = new TestWorkspace();
-        using var database = new DatabaseManager();
-        using var sourceDatabase = database.Connect("default", workspace.GetPath("source-profile"));
-        var repositories = new RepositoryManager(database);
-        var source = Assert.IsType<CatalogDocumentRepository>(repositories.For<CatalogDocument>());
-        foreach (var id in new[] { "first", "second" })
+        const string modelKey = "nativeascd.conformance.property";
+        var previousModels = CatalogPropertyModelRegistry.Registrations;
+        var previousCatalogModels = CatalogPropertyModelRegistry.CatalogRegistrations;
+        CatalogPropertyModelRegistry.SetPluginModels(previousModels.Append(new(modelKey, typeof(ConformanceProperty))), previousCatalogModels);
+        try
         {
-            source.Save(id, CreateEntry(id));
+            using var workspace = new TestWorkspace();
+            using var database = new DatabaseManager();
+            using var sourceDatabase = database.Connect("default", workspace.GetPath("source-profile"));
+            var repositories = new RepositoryManager(database);
+            var source = Assert.IsType<CatalogDocumentRepository>(repositories.For<CatalogDocument>());
+            foreach (var id in new[] { "first", "second" })
+            {
+                var entry = CreateEntry(id);
+                entry.Properties[modelKey] = new ConformanceProperty { Label = id, Count = LargeNumber };
+                source.Save(id, entry);
+            }
+
+            var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
+            var state = new OpenCatalogState();
+            state.Attach(source);
+            var plugins = new PluginManager(NullLogger<PluginManager>.Instance,
+                new AssembliesListFactory(NullLogger<AssembliesListFactory>.Instance), new DiscoveredPluginFactory(),
+                repositories.For<PluginDocument>());
+            var host = new CatalogSaveHostApi(repositories, state, () => plugins, () => formats);
+            using var catalogHost = new CatalogServiceHost(state, () => throw new InvalidOperationException(),
+                (_, exception) => throw exception, catalogDatabases: database);
+            var catalogService = catalogHost.ForPlugin("writer-test");
+            using var active = catalogService.Active;
+            var entries = await active.Items.GetAll().ToArrayAsync();
+            Assert.Equal(2, entries.Length);
+            var writer = host.FileFormats.GetWriter(FormatId);
+
+            using var freshDatabase = new DatabaseManager();
+            using var freshConnection = freshDatabase.Connect("default", workspace.GetPath("fresh-profile"));
+            var freshRepositories = new RepositoryManager(freshDatabase);
+            var fresh = Assert.IsType<CatalogDocumentRepository>(freshRepositories.For<CatalogDocument>());
+            foreach (var entry in entries)
+            {
+                var path = workspace.GetPath(entry.Id + ".ascd");
+                using var part = catalogService.CreateTemporary();
+                await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
+                Assert.False((await writer.AssessDataLossAsync(Path.GetFileName(path), part)).HasLoss);
+                await writer.WriteAsync(path, part);
+                var imported = Assert.Single(await LoadEntriesAsync(formats, path));
+                AssertTypedProperties(imported);
+                fresh.Save(imported.Id, imported);
+
+                var hydrated = Assert.IsType<ConformanceProperty>(imported.Properties[modelKey]);
+                Assert.Equal(imported.Id, hydrated.Label);
+                Assert.Equal(LargeNumber, hydrated.Count);
+                var persisted = Assert.Single(fresh.GetAll(), document => document.Id == imported.Id);
+                AssertTypedProperties(persisted);
+                var persistedModel = Assert.IsType<ConformanceProperty>(persisted.Properties[modelKey]);
+                Assert.Equal(imported.Id, persistedModel.Label);
+                Assert.Equal(LargeNumber, persistedModel.Count);
+            }
+
+            Assert.Equal(["first", "second"], fresh.GetAll().Select(document => document.Id).Order().ToArray());
         }
-
-        var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        var state = new OpenCatalogState();
-        state.Attach(source);
-        var plugins = new PluginManager(NullLogger<PluginManager>.Instance,
-            new AssembliesListFactory(NullLogger<AssembliesListFactory>.Instance), new DiscoveredPluginFactory(),
-            repositories.For<PluginDocument>());
-        var host = new CatalogSaveHostApi(repositories, state, () => plugins, () => formats);
-        using var catalogHost = new CatalogServiceHost(state, () => throw new InvalidOperationException(),
-            (_, exception) => throw exception, catalogDatabases: database);
-        var catalogService = catalogHost.ForPlugin("writer-test");
-        using var active = catalogService.Active;
-        var entries = await active.Items.GetAll().ToArrayAsync();
-        Assert.Equal(2, entries.Length);
-        var writer = host.FileFormats.GetWriter(FormatId);
-
-        using var freshDatabase = new DatabaseManager();
-        using var freshConnection = freshDatabase.Connect("default", workspace.GetPath("fresh-profile"));
-        var freshRepositories = new RepositoryManager(freshDatabase);
-        var fresh = Assert.IsType<CatalogDocumentRepository>(freshRepositories.For<CatalogDocument>());
-        var tagRepository = Assert.IsType<TagDocumentRepository>(freshRepositories.For<TagDocument>());
-        var tagService = new CatalogTagService(fresh, tagRepository);
-        foreach (var entry in entries)
+        finally
         {
-            var path = workspace.GetPath(entry.Id + ".ascd");
-            using var part = catalogService.CreateTemporary();
-            await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
-            Assert.False((await writer.AssessDataLossAsync(Path.GetFileName(path), part)).HasLoss);
-            await writer.WriteAsync(path, part);
-            var imported = Assert.Single(await LoadEntriesAsync(formats, path));
-            AssertTypedProperties(imported);
-            fresh.Save(imported.Id, imported);
-
-            Assert.Equal(["tag-archive", "tag-favorite"], tagService.GetEntryTagIds(imported.Id));
-            var persisted = Assert.Single(fresh.GetAll(), document => document.Id == imported.Id);
-            AssertTypedProperties(persisted);
+            CatalogPropertyModelRegistry.SetPluginModels(previousModels, previousCatalogModels);
         }
-
-        Assert.Equal(["first", "second"], fresh.GetAll().Select(document => document.Id).Order().ToArray());
     }
 
     [Fact]

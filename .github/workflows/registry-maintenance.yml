@@ -1,0 +1,30 @@
+name: Reconcile plugin registry
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Publish verified replacements or remove superseded registry versions
+        required: true
+        type: choice
+        options:
+          - publish
+          - cleanup
+      replacements:
+        description: JSON list of oldVersion, newVersion and tag mappings
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  reconcile:
+    permissions:
+      contents: read
+      packages: write
+    uses: SkyCD/SkyCD/.github/workflows/plugin-registry-maintenance.yml@main
+    with:
+      operation: ${{ inputs.operation }}
+      replacements: ${{ inputs.replacements }}

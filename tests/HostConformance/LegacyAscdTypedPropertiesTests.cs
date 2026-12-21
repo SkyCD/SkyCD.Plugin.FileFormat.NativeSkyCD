@@ -71,7 +71,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         var persisted = Assert.Single(repository.GetAll());
         Assert.Equal("Archived", persisted.UnresolvedAscdStatus);
 
-        Assert.True(await save.SaveAsync(copy, [persisted], [], UnexpectedLoss, selectedFormatId: FormatId));
+        Assert.True(await save.SaveAsync(copy, [persisted], new FileFormatDataLossCollection(), UnexpectedLoss, selectedFormatId: FormatId));
         var matched = Assert.Single(await Load(copy,
             [new StatusVariantDocument { Name = "archived", IconGlyph = "check" }]));
         Assert.Equal("archived", matched.Status);
@@ -94,7 +94,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         var writer = host.FileFormats.GetWriter(FormatId);
         using var part = catalogService.CreateTemporary();
         await part.Items.ReplaceAsync(entries.ToAsyncEnumerable());
-        Assert.Empty(await writer.AssessDataLossAsync(Path.GetFileName(partPath), part));
+        Assert.False((await writer.AssessDataLossAsync(Path.GetFileName(partPath), part)).HasLoss);
         await writer.WriteAsync(partPath, part);
         var fromPart = Assert.Single(await Load(partPath, []));
         Assert.Null(fromPart.Status);
@@ -117,7 +117,7 @@ public sealed class LegacyAscdTypedPropertiesTests
 
         var target = workspace.GetPath("numbers.ascd");
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        Assert.True(await new CatalogSaveService(formats).SaveAsync(target, [entry], [],
+        Assert.True(await new CatalogSaveService(formats).SaveAsync(target, [entry], new FileFormatDataLossCollection(),
             _ => throw new InvalidOperationException("These numbers are representable."), selectedFormatId: FormatId));
         var imported = Assert.Single(await LoadEntriesAsync(formats, target));
         using var database = new DatabaseManager();
@@ -140,7 +140,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         using var workspace = new TestWorkspace();
         var target = workspace.GetPath("catalog.ascd");
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
-        var saved = await new CatalogSaveService(formats).SaveAsync(target, [CreateEntry("first")], [],
+        var saved = await new CatalogSaveService(formats).SaveAsync(target, [CreateEntry("first")], new FileFormatDataLossCollection(),
             _ => throw new InvalidOperationException("The selected entry properties are representable."),
             selectedFormatId: FormatId);
         Assert.True(saved);
@@ -199,7 +199,7 @@ public sealed class LegacyAscdTypedPropertiesTests
             var path = workspace.GetPath(entry.Id + ".ascd");
             using var part = catalogService.CreateTemporary();
             await part.Items.ReplaceAsync(new[] { entry }.ToAsyncEnumerable());
-            Assert.Empty(await writer.AssessDataLossAsync(Path.GetFileName(path), part));
+            Assert.False((await writer.AssessDataLossAsync(Path.GetFileName(path), part)).HasLoss);
             await writer.WriteAsync(path, part);
             var imported = Assert.Single(await LoadEntriesAsync(formats, path));
             AssertTypedProperties(imported);
@@ -230,7 +230,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         });
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         var save = workspace.GetPath("ordinary.ascd");
-        Assert.True(await new CatalogSaveService(formats).SaveAsync(save, source.GetAll(), [],
+        Assert.True(await new CatalogSaveService(formats).SaveAsync(save, source.GetAll(), new FileFormatDataLossCollection(),
             _ => Task.FromResult(true), selectedFormatId: FormatId));
         Assert.Equal("custom value", Assert.Single(await LoadEntriesAsync(formats, save)).Properties["StatusName"]);
 
@@ -408,7 +408,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         Assert.Equal(true, entry.Properties["Enabled"]);
 
         var output = workspace.GetPath("saved.ascd");
-        Assert.True(await new CatalogSaveService(formats).SaveAsync(output, [entry], [],
+        Assert.True(await new CatalogSaveService(formats).SaveAsync(output, [entry], new FileFormatDataLossCollection(),
             _ => Task.FromResult(false), selectedFormatId: FormatId));
         var reopened = Assert.Single(await LoadEntriesAsync(formats, output));
         Assert.Equal(42L, reopened.Properties["Count"]);
@@ -453,7 +453,7 @@ public sealed class LegacyAscdTypedPropertiesTests
         try
         {
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
-            Assert.True(await new CatalogSaveService(formats).SaveAsync(target, [entry], [],
+            Assert.True(await new CatalogSaveService(formats).SaveAsync(target, [entry], new FileFormatDataLossCollection(),
                 _ => throw new InvalidOperationException("Nested JSON keys are ordinal."),
                 selectedFormatId: FormatId));
 

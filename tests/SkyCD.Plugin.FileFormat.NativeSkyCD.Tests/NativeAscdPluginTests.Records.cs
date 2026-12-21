@@ -1,3 +1,4 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using System;
 using System.Collections.Generic;
@@ -5,8 +6,8 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Models;
+
+using SkyCD.SDK.Database.Catalog.Items;
 using Xunit;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD.Tests;
@@ -20,28 +21,18 @@ public partial class NativeAscdPluginTests
         {
             new CatalogItem("unchecked", "Unchecked", CatalogItemKind.File)
             {
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection(Enumerable.Range(0, 1024).ToDictionary(index => $"Property {index}", index => (object?)index))
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(Enumerable.Range(0, 1024).ToDictionary(index => $"Property {index}", index => (object?)index))
             },
             new CatalogItem("known", "Known", CatalogItemKind.File)
             {
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["Rating"] = 3, ["rating"] = 4 }
             }
         };
         var writer = LegacyAscdReaderFixture.CreateReader();
 
-        var losses = (await writer.AssessDataLossAsync("catalog.ascd", new TestCatalog(records)))
-            .Where(item => item.AffectedCount > 0);
-
-        Assert.Collection(losses, collision =>
-        {
-            Assert.Equal("propertyNameOlderReaderCompatibility", collision.Name);
-            Assert.Equal(1, collision.AffectedCount);
-            Assert.Contains("Known", collision.Sample);
-        }, uncheckedEntries =>
-        {
-            Assert.Equal("propertyNameOlderReaderCompatibilityUnchecked", uncheckedEntries.Name);
-            Assert.Equal(1, uncheckedEntries.AffectedCount);
-        });
+        var losses = await writer.AssessDataLossAsync("catalog.ascd", new TestCatalog(records));
+        Assert.Equal(1, losses["plugins.fileformat.nativeskycd.data_loss.older_reader_property_names"]);
+        Assert.Equal(1, losses["plugins.fileformat.nativeskycd.data_loss.older_reader_unchecked"]);
     }
 
     [Fact]
@@ -50,7 +41,7 @@ public partial class NativeAscdPluginTests
         using var files = new TestFiles();
         var record = new CatalogItem("root", "Root", CatalogItemKind.Folder)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["invalid"] = double.NaN,
                 ["valid"] = new Dictionary<string, object?> { ["Stars"] = 4 }
@@ -59,8 +50,8 @@ public partial class NativeAscdPluginTests
         var plugin = LegacyAscdReaderFixture.CreateReader();
         var records = new[] { record };
 
-        var loss = Assert.Single(await plugin.AssessDataLossAsync(files.Output, new TestCatalog(records)), item => item.AffectedCount > 0);
-        Assert.Equal(SkyCD.SDK.Capabilities.FileFormats.FileFormatDataLossFields.PropertyKeyPrefix + "invalid", loss.Name);
+        var loss = await plugin.AssessDataLossAsync(files.Output, new TestCatalog(records));
+        Assert.Equal(1, loss[FileFormatDataLossCategories.EntryProperties]);
 
         await plugin.WriteAsync(files.Output, new TestCatalog(records));
         var restored = Assert.Single(await ReadRecordsAsync(files.Output));
@@ -273,7 +264,7 @@ public partial class NativeAscdPluginTests
                 ContentsState = CatalogItemContentsState.NotScanned,
                 UnresolvedStatusName = "Review",
                 SourceType = "test.capture",
-                Properties = new SkyCD.SDK.Properties.PropertiesCollection(StringComparer.Ordinal)
+                Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(StringComparer.Ordinal)
                 {
                     ["Serial number"] = envelope,
                     ["Rating"] = new Dictionary<string, object?> { ["Stars"] = 4 },
@@ -291,7 +282,7 @@ public partial class NativeAscdPluginTests
         };
         var plugin = LegacyAscdReaderFixture.CreateReader();
         using var files = new TestFiles();
-        using var catalog = new TestCatalog(records, new SkyCD.SDK.Properties.PropertiesCollection(metadata));
+        using var catalog = new TestCatalog(records, new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection(metadata));
         var size = await plugin.WriteAsync(files.Output, catalog);
         Assert.Equal(new FileInfo(files.Output).Length, size);
 

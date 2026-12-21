@@ -24,3 +24,6 @@ message:
     unterminated_quoted_value: "Neužvertos reikšmės kabutės."
     expected_comma: "Tarp reikšmių tikėtasi kablelio."
     unreadable_compression: "Nepavyko išskleisti šio ASCD failo."
+data_loss:
+  older_reader_property_names: "Senesnės katalogų skaityklės gali sujungti savybių pavadinimus, kurie skiriasi tik raidžių dydžiu arba kalba"
+  older_reader_unchecked: "Nepavyko visiškai patikrinti savybių pavadinimų suderinamumo su senesnėmis skaityklėmis"

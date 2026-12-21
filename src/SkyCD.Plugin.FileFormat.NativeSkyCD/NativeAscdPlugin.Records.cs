@@ -1,6 +1,6 @@
-using SkyCD.SDK.Services;
+
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Export;
-using SkyCD.SDK.Properties;
+using SkyCD.SDK.Database.Catalog.Properties;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -14,8 +14,9 @@ using System.Xml;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Models;
 using SkyCD.Plugin.FileFormat.NativeSkyCD.Parsing;
-using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.FileFormats.DataLoss;
+using SkyCD.SDK.Database.Catalog;
+using SkyCD.SDK.Database.Catalog.Items;
 
 namespace SkyCD.Plugin.FileFormat.NativeSkyCD;
 
@@ -63,47 +64,29 @@ public sealed partial class NativeAscdPlugin
         }
     }
 
-    public async Task<IReadOnlyList<FileFormatDataLossItem>> AssessDataLossAsync(string fileName,
+    public async Task<FileFormatDataLossCollection> AssessDataLossAsync(string fileName,
         ICatalog catalog, CancellationToken cancellationToken = default)
     {
         var records = catalog.Items.GetAll(cancellationToken);
         var olderReaders = new OlderReaderPropertyNameAssessment();
-        var losses = new Dictionary<string, (int Count, List<string> Examples)>(StringComparer.OrdinalIgnoreCase);
+        var losses = new FileFormatDataLossCollection();
         await foreach (var record in records.WithCancellation(cancellationToken))
         {
             cancellationToken.ThrowIfCancellationRequested();
             olderReaders.Add(record);
             foreach (var (name, value) in record.Properties)
             {
-                if (CanPreserveProperty(name, value))
+                if (!CanPreserveProperty(name, value))
                 {
-                    continue;
+                    losses.Add(FileFormatDataLossCategories.EntryProperties);
                 }
-
-                if (!losses.TryGetValue(name, out var loss))
-                {
-                    loss = (0, []);
-                }
-
-                if (loss.Examples.Count < 3)
-                {
-                    loss.Examples.Add(record.Name);
-                }
-
-                losses[name] = (loss.Count + 1, loss.Examples);
             }
         }
 
-        return
-        [
-            .. losses.Select(loss => new FileFormatDataLossItem(FileFormatDataLossCategories.Entries,
-                FileFormatDataLossFields.PropertyKeyPrefix + loss.Key, loss.Value.Count,
-                string.Join(", ", loss.Value.Examples))),
-            .. olderReaders.GetLosses(),
-            new("tags", "tagDefinitions", 0),
-            new("locations", "locationDefinitions", 0),
-            new(FileFormatDataLossCategories.Statuses, "statusDefinitions", 0)
-        ];
+        losses.AddRange(olderReaders.GetLosses());
+        losses.Add(FileFormatDataLossCategories.CatalogMetadata, 0);
+        losses.Add(FileFormatDataLossCategories.Statuses, 0);
+        return losses;
     }
 
     private static async IAsyncEnumerable<CatalogItem> PrepareRecordsForWriteAsync(

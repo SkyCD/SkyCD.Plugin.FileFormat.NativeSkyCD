@@ -1,3 +1,4 @@
+using SkyCD.SDK.FileFormats.DataLoss;
 using SkyCD.Presentation.Catalog;
 using System;
 using System.Collections.Generic;
@@ -14,9 +15,10 @@ using SkyCD.Plugin.FileFormat.NativeSkyCD.Exceptions;
 using SkyCD.Plugin.Runtime.Exceptions;
 using SkyCD.Core.Catalog.Exceptions;
 using SkyCD.Plugin.Runtime.Managers;
-using SkyCD.SDK.Capabilities.Catalog;
-using SkyCD.SDK.Models;
-using SkyCD.SDK.Capabilities.FileFormats;
+
+using SkyCD.SDK.Database.Catalog.Items;
+using SkyCD.SDK.FileFormats.Reading;
+using SkyCD.SDK.FileFormats.Writing;
 using SkyCD.TestSupport;
 using Xunit;
 using SkyCD.TestFixtures;
@@ -341,7 +343,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var record = new CatalogItem("ordinary", "Ordinary row", CatalogItemKind.File)
         {
             Status = "wrapper",
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["StatusName"] = "custom" }
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["StatusName"] = "custom" }
         };
         await formats.WriteCatalogFileAsync("advanced-skycd", output, new CatalogItemCollection(new[] { record }));
         var documents = await new CatalogLoadService(formats).LoadAsync(output,
@@ -361,16 +363,15 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var target = workspace.GetPath("direct.ascd");
         var record = new CatalogItem("direct", "Direct input", CatalogItemKind.File)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection { ["value"] = source.RootElement }
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection { ["value"] = source.RootElement }
         };
-        IFileWriter writer = LegacyAscdReaderFixture.CreateReader();
+        IFileWriterCapability writer = LegacyAscdReaderFixture.CreateReader();
         var records = new[] { record };
-        var warning = Assert.Single(await writer.AssessDataLossAsync(target, new CatalogItemCollection(records)),
-            item => item.AffectedCount > 0);
-        Assert.Equal(FileFormatDataLossFields.PropertyKeyPrefix + "value", warning.Name);
+        var warning = await writer.AssessDataLossAsync(target, new CatalogItemCollection(records));
+        Assert.Equal(1, warning[FileFormatDataLossCategories.EntryProperties]);
 
         await writer.WriteAsync(target, new CatalogItemCollection(records));
-        var restored = Assert.Single(await LegacyAscdLocalization.ReadRecordsAsync((IFileReader)writer, target));
+        var restored = Assert.Single(await LegacyAscdLocalization.ReadRecordsAsync((IFileReaderCapability)writer, target));
         Assert.Equal(properties, restored.Properties["value"]);
     }
 
@@ -382,7 +383,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
         var formats = new FileFormatManager([LegacyAscdReaderFixture.CreateReader()]);
         var record = new CatalogItem("direct", "Direct input", CatalogItemKind.File)
         {
-            Properties = new SkyCD.SDK.Properties.PropertiesCollection
+            Properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection
             {
                 ["nested"] = new Dictionary<string, object?> { ["I"] = 1L, ["i"] = 2L },
                 ["empty"] = null
@@ -422,7 +423,7 @@ public sealed class LegacyAscdHistoricalPropertiesTests
 
     private static async Task RewriteAsync(FileFormatManager formats, string path, CatalogFileImport payload)
     {
-        var properties = new SkyCD.SDK.Properties.PropertiesCollection();
+        var properties = new SkyCD.SDK.Database.Catalog.Properties.PropertiesCollection();
         foreach (var (name, value) in payload.Sections)
         {
             properties[name] = value.Clone();

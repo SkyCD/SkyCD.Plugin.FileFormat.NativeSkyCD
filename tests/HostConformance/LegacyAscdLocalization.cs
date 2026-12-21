@@ -7,21 +7,21 @@ using SkyCD.Plugin.Runtime.Factories;
 using SkyCD.UI.Localization;
 using SkyCD.Presentation.Localization;
 using SkyCD.Plugin.Runtime.Managers;
-using SkyCD.SDK.Capabilities.FileFormats;
-using SkyCD.SDK.Models;
+using SkyCD.SDK.FileFormats.Reading;
+using SkyCD.SDK.Database.Catalog.Items;
 
 namespace SkyCD.App.Tests;
 
 internal static class LegacyAscdLocalization
 {
-    internal static async Task<CatalogItemCollection> ReadCatalogAsync(IFileReader reader, string path)
+    internal static async Task<CatalogItemCollection> ReadCatalogAsync(IFileReaderCapability reader, string path)
     {
         var catalog = new CatalogItemCollection([]);
         await reader.ReadAsync(path, catalog);
         return catalog;
     }
 
-    internal static async Task<CatalogItem[]> ReadRecordsAsync(IFileReader reader, string path)
+    internal static async Task<CatalogItem[]> ReadRecordsAsync(IFileReaderCapability reader, string path)
     {
         using var catalog = await ReadCatalogAsync(reader, path);
         return [.. catalog.Items];
